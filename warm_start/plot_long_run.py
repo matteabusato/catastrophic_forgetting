@@ -149,6 +149,21 @@ def main() -> None:
         axis.grid(True, alpha=0.25)
         axis.legend()
 
+    # Keep both accuracy panels on the full possible range, and use one common
+    # range for the train and held-out cross-entropy panels.
+    axes[0, 0].set_ylim(0.0, 1.0)
+    axes[0, 1].set_ylim(0.0, 1.0)
+    loss_upper = max(
+        float(row.get(f"{metric}_mean", 0.0))
+        + float(row.get(f"{metric}_std", 0.0))
+        for row in rows
+        for metric in ("train_loss", "heldout_loss")
+        if f"{metric}_mean" in row
+    )
+    loss_upper = max(loss_upper * 1.05, 1e-6)
+    axes[1, 0].set_ylim(0.0, loss_upper)
+    axes[1, 1].set_ylim(0.0, loss_upper)
+
     title = (
         "Long-run endpoint metrics across seeds"
         if endpoint_only

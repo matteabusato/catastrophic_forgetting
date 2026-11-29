@@ -91,6 +91,16 @@ def main() -> None:
     axes[0, 1].set_ylabel("Accuracy")
     axes[1, 0].set_ylabel("Cross-entropy")
     axes[1, 1].set_ylabel("Cross-entropy")
+    axes[0, 0].set_ylim(0.0, 1.0)
+    axes[0, 1].set_ylim(0.0, 1.0)
+    loss_upper = max(
+        float(row[metric])
+        for row in rows
+        for metric in ("train_loss", "heldout_loss")
+    )
+    loss_upper = max(loss_upper * 1.05, 1e-6)
+    axes[1, 0].set_ylim(0.0, loss_upper)
+    axes[1, 1].set_ylim(0.0, loss_upper)
     fig.suptitle(f"{args.model}, seed {args.seed}: warm versus cold")
 
     output_path = args.output or (seed_dir / "train_heldout_metrics.png")
