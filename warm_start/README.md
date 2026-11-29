@@ -139,6 +139,9 @@ uses total training epoch on the x-axis, shows the warm-up boundary at epoch
 available epoch. If earlier curve files are absent, the plot falls back to
 the continuation history or endpoint summaries. The output is
 `warm_start/outputs/long_run/long_run_metrics.png`.
+The lines are thinner, and training cross-entropy is zoomed to 0–0.01 with a
+small margin below zero. Adjust the zoom ceiling with `--train-loss-ymax`, for
+example `python warm_start/plot_long_run.py --train-loss-ymax 0.02`.
 
 ## Reduced-depth ResNet experiment
 

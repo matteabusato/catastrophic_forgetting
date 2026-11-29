@@ -120,6 +120,10 @@ def main() -> None:
         help="Earlier per-seed Figure 1 and LR-rewarm results.",
     )
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument(
+        "--train-loss-ymax", type=float, default=0.01,
+        help="Upper limit for the zoomed training cross-entropy panel.",
+    )
     args = parser.parse_args()
 
     summary_path = args.input_dir / "trajectory_summary.csv"
@@ -168,13 +172,13 @@ def main() -> None:
             means = [float(row[f"{metric}_mean"]) for row in method_rows]
             stds = [float(row[f"{metric}_std"]) for row in method_rows]
             color = COLORS[method]
-            axis.plot(epochs, means, color=color, linewidth=1.8, label=method)
+            axis.plot(epochs, means, color=color, linewidth=0.8, label=method)
             axis.fill_between(
                 epochs,
                 [mean - std for mean, std in zip(means, stds)],
                 [mean + std for mean, std in zip(means, stds)],
                 color=color,
-                alpha=0.18,
+                alpha=0.12,
                 linewidth=0,
             )
         axis.set_title(title)
@@ -185,8 +189,9 @@ def main() -> None:
         axis.grid(True, alpha=0.25)
         axis.legend()
 
-    # Keep both accuracy panels on the full possible range, and use one common
-    # range for the train and held-out cross-entropy panels.
+    # Keep accuracy panels on the full possible range. Zoom the training loss
+    # to show small differences once the models fit the training set; leave the
+    # held-out loss panel on its full range.
     for axis in (axes[0, 0], axes[0, 1]):
         axis.set_ylim(-0.02, 1.02)
     loss_upper = max(
@@ -197,9 +202,11 @@ def main() -> None:
         if f"{metric}_mean" in row
     )
     loss_upper = max(loss_upper * 1.05, 1e-6)
-    loss_lower = -0.05 * loss_upper
-    axes[1, 0].set_ylim(loss_lower, loss_upper)
-    axes[1, 1].set_ylim(loss_lower, loss_upper)
+    if args.train_loss_ymax <= 0:
+        raise SystemExit("--train-loss-ymax must be positive")
+    axes[1, 0].set_ylim(-0.05 * args.train_loss_ymax, args.train_loss_ymax)
+    axes[1, 0].set_title("Training cross-entropy (zoomed)")
+    axes[1, 1].set_ylim(-0.05 * loss_upper, loss_upper)
 
     title = (
         "Long-run endpoint metrics across seeds"
