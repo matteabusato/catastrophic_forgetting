@@ -441,14 +441,15 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
                 color=color,
                 alpha=0.18,
             )
-        if metric == "heldout_accuracy":
-            ax.axvline(EPOCHS_PER_WARM_STAGE, color="0.5", linestyle="--", linewidth=1)
-        ax.set_xlabel("Phase-aligned epoch (cold curve shifted by 350)")
+        ax.axvline(
+            EPOCHS_PER_WARM_STAGE, color="0.5", linestyle=":", linewidth=1.3
+        )
+        ax.set_xlabel("Epoch")
         ax.set_xlim(0, PLOT_X_MAX)
         ax.set_ylabel(ylabel)
         ax.set_title(title)
         ax.grid(alpha=0.25)
-        ax.legend()
+        ax.legend(loc="lower right")
     fig.suptitle("Ash & Adams Figure 1 protocol: CIFAR-10 ResNet-18")
     fig.savefig(output_dir / "figure1_replication.png", dpi=180)
     plt.close(fig)
