@@ -228,3 +228,40 @@ Model capacity alone does not guarantee fitting within the fixed schedule;
 check `fit_reached_100_percent` in both endpoint summaries before treating a
 run as a matched-fit comparison. See `EXPERIMENT_LOG.md` for the rationale
 and current implementation status.
+
+## Extended warm phase for the tanh and wide ReLU MLPs
+
+To check whether the MLPs' held-out accuracy gap changes after a longer warm
+phase, dedicated scripts rerun the three-layer tanh MLP and wide ReLU MLP with
+700 epochs on half the fit split, followed by 700 epochs on the full fit split.
+The cold control gets 700 full-fit epochs. All other data, preprocessing,
+optimizer, learning rate, batch size, and metric logging remain the same.
+Seeds 0–4 can be submitted as separate jobs; outputs are isolated under
+`architecture_study/<model>/long_warm/seed_XX/`.
+
+```bash
+for seed in 0 1 2 3 4; do
+  SEED="$seed" sbatch warm_start/run_tanh_mlp_long_warm_izar.sh
+  SEED="$seed" sbatch warm_start/run_wide_mlp_long_warm_izar.sh
+done
+```
+
+After the runs finish, create the mean and standard-deviation plots:
+
+```bash
+python warm_start/plot_architecture_study.py \
+  --model three_layer_tanh_mlp --run-tag long_warm --seeds 0 1 2 3 4
+python warm_start/plot_architecture_study.py \
+  --model wide_relu_mlp --run-tag long_warm --seeds 0 1 2 3 4
+```
+
+The plotter reads the phase length from each `run_config.json`, aligns the cold
+curve at epoch 700, and writes the plots into each model's `long_warm/multiseed/`
+directory.
+
+## Planned follow-up
+
+Test LR rewarming from a random initialization, without the warm-start
+initialization. The schedule timing and training budget are still to be
+specified. This experiment has not been implemented or run; see
+`EXPERIMENT_LOG.md` for the running record.

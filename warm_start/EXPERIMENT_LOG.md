@@ -310,3 +310,35 @@ histories. It uses total training epoch, repeats x-axis labels in all panels,
 and marks epoch 350. If earlier curve files are absent, it falls back to
 continuation histories or endpoint summaries. Output:
 `outputs/long_run/long_run_metrics.png`.
+
+## To do: LR rewarming from scratch
+
+Run a cold-start experiment from random initialization that uses the
+LR-rewarming schedule. This will test the schedule without the warm-start
+initialization. The schedule timing and training budget still need to be
+specified; no code or results are recorded yet.
+
+## Extended MLP warm-phase comparison — code prepared
+
+Follow-up to the five-seed architecture plots, where cold start ended with
+higher held-out accuracy than warm start across all four models. The tanh and
+wide ReLU MLPs did not reach 100% fit accuracy under the original schedule, so
+this rerun gives them a longer opportunity to fit while preserving a matched
+cold control:
+
+- Warm: 700 epochs on the same half of the fit split, then 700 epochs on the
+  full fit split, with a fresh Adam optimizer at the transition.
+- Cold: 700 epochs on the full fit split.
+- Models: `three_layer_tanh_mlp` and `wide_relu_mlp`.
+- Seeds: 0–4, paired per seed across warm and cold within each run.
+- Other protocol: unchanged CIFAR-10 partitioning, normalization, no
+  augmentation, batch size 128, Adam at `1e-3`, zero weight decay, and
+  per-epoch train/held-out cross-entropy and accuracy logging.
+- Output roots: `outputs/architecture_study/<model>/long_warm/seed_XX/`.
+
+The configurable epoch counts are implemented in
+`architecture_experiment_common.py`; submit with
+`run_tanh_mlp_long_warm_izar.sh` and `run_wide_mlp_long_warm_izar.sh`. The
+architecture plotter accepts `--run-tag long_warm`, reads the warm phase
+length from each run config, and aligns the cold curves at epoch 700. This
+experiment is prepared but has not yet been submitted or run.

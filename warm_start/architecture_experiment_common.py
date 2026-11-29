@@ -116,7 +116,17 @@ def run_experiment(
     parser.add_argument("--seed", type=int, default=0, choices=range(5))
     parser.add_argument("--data-root", type=Path, default=script_dir / "data")
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument(
+        "--warm-epochs-per-stage", type=int, default=WARM_EPOCHS_PER_STAGE,
+        help="Epochs in each warm-start phase (half fit split, then full fit split).",
+    )
+    parser.add_argument(
+        "--cold-epochs", type=int, default=COLD_EPOCHS,
+        help="Full-fit epochs for the cold-start control.",
+    )
     args = parser.parse_args()
+    if args.warm_epochs_per_stage < 1 or args.cold_epochs < 1:
+        parser.error("epoch counts must be positive")
 
     output_dir = args.output_dir or (
         script_dir / "outputs" / "architecture_study" / architecture
@@ -156,8 +166,8 @@ def run_experiment(
         "fit_examples": len(fit_indices),
         "half_fit_examples": len(half_indices),
         "heldout_examples": len(heldout_indices),
-        "warm_epochs_half_then_full": WARM_EPOCHS_PER_STAGE,
-        "cold_epochs_full": COLD_EPOCHS,
+        "warm_epochs_half_then_full": args.warm_epochs_per_stage,
+        "cold_epochs_full": args.cold_epochs,
         "batch_size": BATCH_SIZE,
         "optimizer": "Adam",
         "learning_rate": LEARNING_RATE,
@@ -257,7 +267,7 @@ def run_experiment(
         optimizer = torch.optim.Adam(
             warm_model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY
         )
-        for epoch in range(1, WARM_EPOCHS_PER_STAGE + 1):
+        for epoch in range(1, args.warm_epochs_per_stage + 1):
             warm_updates = record_epoch(
                 writer, handle, warm_model, half_loader, optimizer,
                 "warm_start", "half_data", epoch, epoch, len(half_indices),
@@ -273,11 +283,11 @@ def run_experiment(
         optimizer = torch.optim.Adam(
             warm_model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY
         )
-        for stage_epoch in range(1, WARM_EPOCHS_PER_STAGE + 1):
+        for stage_epoch in range(1, args.warm_epochs_per_stage + 1):
             warm_updates = record_epoch(
                 writer, handle, warm_model, full_warm_loader, optimizer,
                 "warm_start", "full_data", stage_epoch,
-                WARM_EPOCHS_PER_STAGE + stage_epoch, len(fit_indices),
+                args.warm_epochs_per_stage + stage_epoch, len(fit_indices),
                 warm_updates, warm_start_time,
             )
         save_checkpoint(output_dir / "warm_final.pt", warm_model, "warm_start", "full_data")
@@ -292,7 +302,7 @@ def run_experiment(
             "fit_reached_100_percent": warm_train_final[1] >= 1.0,
         }
 
-        # Cold arm: 350 full-data epochs with a paired minibatch ordering.
+        # Cold arm: full-data epochs with a paired minibatch ordering.
         seed_everything(args.seed + 202)
         cold_model = model_factory().to(device)
         cold_start_time = time.time()
@@ -301,7 +311,7 @@ def run_experiment(
         optimizer = torch.optim.Adam(
             cold_model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY
         )
-        for epoch in range(1, COLD_EPOCHS + 1):
+        for epoch in range(1, args.cold_epochs + 1):
             cold_updates = record_epoch(
                 writer, handle, cold_model, cold_loader, optimizer,
                 "cold_start", "full_data", epoch, epoch, len(fit_indices),

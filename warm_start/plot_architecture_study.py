@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 from pathlib import Path
 from typing import Dict, List
@@ -29,6 +30,10 @@ def main() -> None:
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
+        "--run-tag", default=None,
+        help="Optional subdirectory under the model output directory (for example long_warm).",
+    )
+    parser.add_argument(
         "--seeds", type=int, nargs="+", default=None,
         help="Plot the mean and sample-standard-deviation band across these seeds.",
     )
@@ -37,15 +42,26 @@ def main() -> None:
 
     seeds = args.seeds if args.seeds is not None else [args.seed]
     model_dir = script_dir / "outputs" / "architecture_study" / args.model
+    if args.run_tag:
+        model_dir = model_dir / args.run_tag
     rows_by_seed = {}
+    warm_epoch_counts = set()
     for seed in seeds:
-        curves_path = model_dir / f"seed_{seed:02d}" / "curves.csv"
+        seed_dir = model_dir / f"seed_{seed:02d}"
+        curves_path = seed_dir / "curves.csv"
         if not curves_path.is_file():
             raise SystemExit(f"Missing curves for seed {seed}: {curves_path}")
         seed_rows = read_rows(curves_path)
         if not seed_rows:
             raise SystemExit(f"No metric rows found in {curves_path}")
         rows_by_seed[seed] = seed_rows
+        config_path = seed_dir / "run_config.json"
+        if config_path.is_file():
+            config = json.loads(config_path.read_text())
+            warm_epoch_counts.add(int(config["warm_epochs_half_then_full"]))
+    if len(warm_epoch_counts) > 1:
+        raise SystemExit(f"Seeds have inconsistent warm phase lengths: {sorted(warm_epoch_counts)}")
+    warm_epochs = next(iter(warm_epoch_counts), 350)
     rows = [row for seed_rows in rows_by_seed.values() for row in seed_rows]
 
     try:
@@ -108,11 +124,11 @@ def main() -> None:
             )
         plot_series(
                 axis, "cold_start", None, metric,
-                lambda row: int(row["total_epoch"]) + 350,
+                lambda row: int(row["total_epoch"]) + warm_epochs,
                 color="#e87500", linewidth=1.7,
-                label="Cold: full-fit phase (aligned at 350)",
+                label=f"Cold: full-fit phase (aligned at {warm_epochs})",
             )
-        axis.axvline(350, color="gray", linestyle=":", linewidth=1.2)
+        axis.axvline(warm_epochs, color="gray", linestyle=":", linewidth=1.2)
         axis.set_title(title)
         axis.set_xlabel("Epochs")
         axis.grid(True, alpha=0.25)
