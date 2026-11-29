@@ -187,8 +187,10 @@ def main() -> None:
 
     # Keep both accuracy panels on the full possible range, and use one common
     # range for the train and held-out cross-entropy panels.
-    axes[0, 0].set_ylim(-0.02, 1.02)
-    axes[0, 1].set_ylim(-0.02, 1.02)
+    accuracy_ticks = [-0.1, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.1]
+    for axis in (axes[0, 0], axes[0, 1]):
+        axis.set_ylim(-0.1, 1.1)
+        axis.set_yticks(accuracy_ticks)
     loss_upper = max(
         float(row.get(f"{metric}_mean", 0.0))
         + float(row.get(f"{metric}_std", 0.0))
