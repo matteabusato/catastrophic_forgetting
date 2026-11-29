@@ -7,7 +7,7 @@ import argparse
 import csv
 import math
 from pathlib import Path
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List
 
 
 MODELS = (
@@ -85,7 +85,7 @@ def main() -> None:
             upper = [mean + std for mean, std in zip(means, stds)]
             axis.fill_between(x_values, lower, upper, color=line.get_color(), alpha=0.16, linewidth=0)
 
-    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=True, constrained_layout=True)
+    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=False, constrained_layout=True)
     panels = (
         (axes[0, 0], "train_accuracy", "Training accuracy"),
         (axes[0, 1], "heldout_accuracy", "Held-out accuracy"),
@@ -114,7 +114,7 @@ def main() -> None:
             )
         axis.axvline(350, color="gray", linestyle=":", linewidth=1.2)
         axis.set_title(title)
-        axis.set_xlabel("Phase-aligned epoch (cold phase starts at 350)")
+        axis.set_xlabel("Epochs")
         axis.grid(True, alpha=0.25)
         axis.legend(fontsize=8)
 
@@ -133,11 +133,10 @@ def main() -> None:
     loss_lower = -0.05 * loss_upper
     axes[1, 0].set_ylim(loss_lower, loss_upper)
     axes[1, 1].set_ylim(loss_lower, loss_upper)
+    fig.suptitle(args.model)
     if len(seeds) == 1:
-        fig.suptitle(f"{args.model}, seed {seeds[0]}: warm versus cold")
         default_output = model_dir / f"seed_{seeds[0]:02d}" / "train_heldout_metrics.png"
     else:
-        fig.suptitle(f"{args.model}, seeds {', '.join(map(str, seeds))}: mean $\\pm$ SD")
         default_output = model_dir / "multiseed" / "train_heldout_metrics.png"
 
     output_path = args.output or default_output
