@@ -404,9 +404,9 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
         ("warm_continued", "Warm start, then full data", "#165A91", "-"),
         ("cold_start", "Full data from scratch (aligned at 350)", "#E87500", "-"),
     )
-    for ax, metric, ylabel in (
-        (axes[0], "heldout_accuracy", "Held-out accuracy"),
-        (axes[1], "train_accuracy", "Training accuracy"),
+    for ax, metric, title, ylabel in (
+        (axes[0], "train_accuracy", "Training accuracy", "Accuracy"),
+        (axes[1], "heldout_accuracy", "Held-out accuracy", "Accuracy"),
     ):
         for series_name, label, color, linestyle in series:
             if series_name == "half_only":
@@ -446,6 +446,7 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
         ax.set_xlabel("Phase-aligned epoch (cold curve shifted by 350)")
         ax.set_xlim(0, PLOT_X_MAX)
         ax.set_ylabel(ylabel)
+        ax.set_title(title)
         ax.grid(alpha=0.25)
         ax.legend()
     fig.suptitle("Ash & Adams Figure 1 protocol: CIFAR-10 ResNet-18")
