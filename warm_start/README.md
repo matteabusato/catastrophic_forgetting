@@ -120,10 +120,12 @@ across seeds, with standard-deviation bands, using:
 python warm_start/plot_long_run.py
 ```
 
-This reads `trajectory_summary.csv` when available, otherwise aggregates the
-per-seed `curves.csv` files. If only `summary_across_seeds.csv` exists, it
-plots the saved endpoint means and standard deviations instead of full
-trajectories. The output is
+This merges the continuation curves with the earlier per-seed Figure 1 and
+LR-rewarm logs under `warm_start/outputs/`, then plots the full histories. It
+uses total training epoch on the x-axis, shows the warm-up boundary at epoch
+350, repeats the x-axis on all four panels, and gives each curve its own first
+available epoch. If earlier curve files are absent, the plot falls back to
+the continuation history or endpoint summaries. The output is
 `warm_start/outputs/long_run/long_run_metrics.png`.
 
 ## Reduced-depth ResNet experiment

@@ -29,19 +29,50 @@ def read_rows(path: Path) -> List[Dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def aggregate_seed_curves(input_dir: Path) -> List[Dict[str, str]]:
-    """Build trajectory mean/std rows directly from each seed's raw curves."""
+def aggregate_complete_histories(
+    input_dir: Path, baseline_dir: Path
+) -> List[Dict[str, str]]:
+    """Merge each continuation with its earlier run, then aggregate seeds."""
     values: Dict[tuple, Dict[str, List[float]]] = {}
     metric_names = (
         "train_accuracy", "heldout_accuracy", "train_loss", "heldout_loss"
     )
-    for curve_path in sorted(input_dir.glob("seed_*/*/curves.csv")):
-        for row in read_rows(curve_path):
-            method = row.get("method", curve_path.parent.name)
-            epoch = int(row["full_data_epoch"])
-            bucket = values.setdefault((method, epoch), {m: [] for m in metric_names})
-            for metric in metric_names:
+
+    def add_row(method: str, epoch: int, row: Dict[str, str]) -> None:
+        bucket = values.setdefault((method, epoch), {m: [] for m in metric_names})
+        for metric in metric_names:
+            if metric in row:
                 bucket[metric].append(float(row[metric]))
+
+    seed_dirs = sorted(input_dir.glob("seed_*"))
+    for continuation_seed_dir in seed_dirs:
+        seed_name = continuation_seed_dir.name
+        baseline_curve = baseline_dir / seed_name / "curves.csv"
+        if baseline_curve.is_file():
+            for row in read_rows(baseline_curve):
+                method = row.get("method")
+                epoch = int(row["epoch"])
+                if method in ("warm_start", "cold_start"):
+                    add_row(method, epoch, row)
+                # LR rewarming starts from the same 350-epoch warm half-data
+                # trajectory, so include that shared history for the green arm.
+                if method == "warm_start" and row.get("stage") == "half_data":
+                    add_row("lr_rewarm", epoch, row)
+
+        lr_curve = baseline_dir / seed_name / "lr_rewarm" / "curves.csv"
+        if lr_curve.is_file():
+            for row in read_rows(lr_curve):
+                add_row("lr_rewarm", int(row["epoch"]), row)
+
+        for method in METHODS:
+            continuation_curve = continuation_seed_dir / method / "curves.csv"
+            if not continuation_curve.is_file():
+                continue
+            # The continuation counter measures full-data epochs. The x-axis
+            # includes the initial half-data warm-up, shared by warm and LR.
+            offset = 350 if method in ("warm_start", "lr_rewarm") else 0
+            for row in read_rows(continuation_curve):
+                add_row(method, int(row["full_data_epoch"]) + offset, row)
 
     aggregate = []
     for (method, epoch), metrics in sorted(values.items()):
@@ -84,20 +115,23 @@ def main() -> None:
     parser.add_argument(
         "--input-dir", type=Path, default=script_dir / "outputs" / "long_run"
     )
+    parser.add_argument(
+        "--baseline-dir", type=Path, default=script_dir / "outputs",
+        help="Earlier per-seed Figure 1 and LR-rewarm results.",
+    )
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
 
     summary_path = args.input_dir / "trajectory_summary.csv"
     endpoint_only = False
-    if summary_path.is_file():
+    rows = aggregate_complete_histories(args.input_dir, args.baseline_dir)
+    if not rows and summary_path.is_file():
         rows = read_rows(summary_path)
-    else:
-        rows = aggregate_seed_curves(args.input_dir)
-        if not rows:
-            endpoint_path = args.input_dir / "summary_across_seeds.csv"
-            if endpoint_path.is_file():
-                rows = read_endpoint_summary(endpoint_path)
-                endpoint_only = True
+    if not rows:
+        endpoint_path = args.input_dir / "summary_across_seeds.csv"
+        if endpoint_path.is_file():
+            rows = read_endpoint_summary(endpoint_path)
+            endpoint_only = True
     if not rows:
         raise SystemExit(
             f"No metric rows or summaries found under {args.input_dir}."
@@ -108,7 +142,7 @@ def main() -> None:
     except ImportError as exc:
         raise SystemExit("matplotlib is required; install it in the active environment") from exc
 
-    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=True, constrained_layout=True)
+    fig, axes = plt.subplots(2, 2, figsize=(13, 8), sharex=False, constrained_layout=True)
     for axis, (metric, title, ylabel) in zip(axes.flat, METRICS):
         if endpoint_only:
             method_rows = [row for row in rows if f"{metric}_mean" in row]
@@ -144,15 +178,17 @@ def main() -> None:
                 linewidth=0,
             )
         axis.set_title(title)
-        axis.set_xlabel("Full-data training epoch")
+        axis.set_xlabel("Total training epoch")
         axis.set_ylabel(ylabel)
+        axis.set_xlim(left=0)
+        axis.axvline(350, color="gray", linestyle=":", linewidth=1.3)
         axis.grid(True, alpha=0.25)
         axis.legend()
 
     # Keep both accuracy panels on the full possible range, and use one common
     # range for the train and held-out cross-entropy panels.
-    axes[0, 0].set_ylim(0.0, 1.0)
-    axes[0, 1].set_ylim(0.0, 1.0)
+    axes[0, 0].set_ylim(-0.02, 1.02)
+    axes[0, 1].set_ylim(-0.02, 1.02)
     loss_upper = max(
         float(row.get(f"{metric}_mean", 0.0))
         + float(row.get(f"{metric}_std", 0.0))

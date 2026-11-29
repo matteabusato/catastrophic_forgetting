@@ -304,7 +304,9 @@ LR-rewarmed arms for seeds 0–4 toward a shared 3,500 full-data epochs, logging
 per-epoch train/held-out losses and accuracies and learning rates. Its outputs
 and final Slurm state have not yet been inspected here; see
 `outputs/long_run/` and the long-run section above for expected files.
-`plot_long_run.py` plots trajectories from `trajectory_summary.csv` or from
-per-seed curves; if only `summary_across_seeds.csv` is available, it plots the
-saved endpoint means and standard deviations instead. Output:
+`plot_long_run.py` joins the continuation curves with the earlier per-seed
+Figure 1 and LR-rewarm logs in `outputs/seed_XX/`, then plots the complete
+histories. It uses total training epoch, repeats x-axis labels in all panels,
+and marks epoch 350. If earlier curve files are absent, it falls back to
+continuation histories or endpoint summaries. Output:
 `outputs/long_run/long_run_metrics.png`.
