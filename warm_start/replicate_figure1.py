@@ -130,6 +130,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Regenerate the figure from saved per-seed curves without training.",
     )
+    parser.add_argument(
+        "--include-lr-rewarm",
+        action="store_true",
+        help="Add the saved LR-rewarming curves to the Figure 1 plot.",
+    )
     return parser.parse_args()
 
 
@@ -391,7 +396,29 @@ def write_summary(output_dir: Path, all_rows: List[Dict[str, object]]) -> None:
     write_rows(output_dir / "summary_by_seed.csv", summaries)
 
 
-def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
+def load_lr_rewarm_rows(output_dir: Path) -> List[Dict[str, object]]:
+    rows: List[Dict[str, object]] = []
+    for seed in range(NUM_SEEDS):
+        curves_path = output_dir / f"seed_{seed:02d}" / "lr_rewarm" / "curves.csv"
+        if not curves_path.is_file():
+            raise FileNotFoundError(
+                f"Missing saved LR-rewarm curves for seed {seed}: {curves_path}"
+            )
+        with curves_path.open(newline="") as handle:
+            for source_row in csv.DictReader(handle):
+                row: Dict[str, object] = dict(source_row)
+                row["method"] = "lr_rewarm"
+                row["stage"] = "full_data"
+                row["epoch"] = int(source_row["epoch"])
+                rows.append(row)
+    return rows
+
+
+def plot_curves(
+    output_dir: Path,
+    rows: List[Dict[str, object]],
+    include_lr_rewarm: bool = False,
+) -> None:
     try:
         import matplotlib.pyplot as plt
     except ImportError:
@@ -399,11 +426,16 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
         return
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), constrained_layout=True)
-    series = (
+    series = [
         ("half_only", "50% data (pretraining stage)", "#78A9D1", "--"),
         ("warm_continued", "Warm start, then full data", "#165A91", "-"),
         ("cold_start", "Full data from scratch (aligned at 350)", "#E87500", "-"),
-    )
+    ]
+    if include_lr_rewarm:
+        series.insert(
+            2,
+            ("lr_rewarm", "Warm start + LR rewarming", "#2A9D8F", "-"),
+        )
     for ax, metric, title, ylabel in (
         (axes[0], "train_accuracy", "Training accuracy", "Accuracy"),
         (axes[1], "heldout_accuracy", "Held-out accuracy", "Accuracy"),
@@ -416,6 +448,12 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
             elif series_name == "warm_continued":
                 method_rows = [
                     r for r in rows if r["method"] == "warm_start" and r["stage"] == "full_data"
+                ]
+            elif series_name == "lr_rewarm":
+                method_rows = [
+                    r for r in rows
+                    if r["method"] == "lr_rewarm"
+                    and EPOCHS_PER_WARM_STAGE < int(r["epoch"]) <= PLOT_X_MAX
                 ]
             else:
                 method_rows = [r for r in rows if r["method"] == "cold_start"]
@@ -451,7 +489,12 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
         ax.grid(alpha=0.25)
         ax.legend(loc="lower right")
     fig.suptitle("Ash & Adams Figure 1 protocol: CIFAR-10 ResNet-18")
-    fig.savefig(output_dir / "figure1_replication.png", dpi=180)
+    output_name = (
+        "figure1_replication_with_lr_rewarm.png"
+        if include_lr_rewarm
+        else "figure1_replication.png"
+    )
+    fig.savefig(output_dir / output_name, dpi=180)
     plt.close(fig)
 
 
@@ -467,8 +510,15 @@ def main() -> None:
                 )
             with curves_path.open(newline="") as handle:
                 all_rows.extend(csv.DictReader(handle))
-        plot_curves(args.output_dir, all_rows)
-        print(f"plot={args.output_dir / 'figure1_replication.png'}", flush=True)
+        if args.include_lr_rewarm:
+            all_rows.extend(load_lr_rewarm_rows(args.output_dir))
+        plot_curves(args.output_dir, all_rows, args.include_lr_rewarm)
+        output_name = (
+            "figure1_replication_with_lr_rewarm.png"
+            if args.include_lr_rewarm
+            else "figure1_replication.png"
+        )
+        print(f"plot={args.output_dir / output_name}", flush=True)
         return
 
     args.data_root.mkdir(parents=True, exist_ok=True)
@@ -493,7 +543,9 @@ def main() -> None:
         rows = run_seed(seed, trainset, args.output_dir, device)
         all_rows.extend(rows)
         write_summary(args.output_dir, all_rows)
-    plot_curves(args.output_dir, all_rows)
+    if args.include_lr_rewarm:
+        all_rows.extend(load_lr_rewarm_rows(args.output_dir))
+    plot_curves(args.output_dir, all_rows, args.include_lr_rewarm)
     print(f"outputs={args.output_dir.resolve()}", flush=True)
 
 

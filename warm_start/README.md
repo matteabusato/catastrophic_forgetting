@@ -34,6 +34,17 @@ Regenerate the plot from existing curves without rerunning training with
 x-axis ends at epoch 700. The remaining shifted cold trajectory lies beyond
 the displayed range.
 
+To make the same multi-seed plot with the saved LR-rewarming curves included,
+run:
+
+```bash
+python warm_start/replicate_figure1.py --plot-only --include-lr-rewarm
+```
+
+This writes `warm_start/outputs/figure1_replication_with_lr_rewarm.png` and
+requires `outputs/seed_XX/lr_rewarm/curves.csv` for all five seeds. It uses the
+LR-rewarm epochs 351–700 so the added curve fits the same 0–700 view.
+
 ## ELR re-warming continuations
 
 Each variant starts from `outputs/seed_XX/warm_after_half.pt`, the saved
