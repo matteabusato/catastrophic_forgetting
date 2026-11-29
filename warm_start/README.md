@@ -30,8 +30,9 @@ curves and checkpoints, `summary_by_seed.csv`, and (when matplotlib is
 installed) `figure1_replication.png` under `warm_start/outputs`.
 Regenerate the plot from existing curves without rerunning training with
 `python warm_start/replicate_figure1.py --plot-only`. In this plot, the cold
-700-epoch trajectory is shifted to start at epoch 350 and therefore ends at
-epoch 1,050.
+700-epoch trajectory is shifted to start at epoch 350, while the displayed
+x-axis ends at epoch 700. The remaining shifted cold trajectory lies beyond
+the displayed range.
 
 ## ELR re-warming continuations
 

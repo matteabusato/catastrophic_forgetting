@@ -33,6 +33,7 @@ FIRST_STAGE_FRACTION = 0.5
 FIT_FRACTION_OF_CIFAR_TRAIN = 2.0 / 3.0
 EPOCHS_PER_WARM_STAGE = 350
 COLD_EPOCHS = 700
+PLOT_X_MAX = 700
 BATCH_SIZE = 128
 LEARNING_RATE = 1e-3
 WEIGHT_DECAY = 0.0
@@ -443,6 +444,7 @@ def plot_curves(output_dir: Path, rows: List[Dict[str, object]]) -> None:
         if metric == "heldout_accuracy":
             ax.axvline(EPOCHS_PER_WARM_STAGE, color="0.5", linestyle="--", linewidth=1)
         ax.set_xlabel("Phase-aligned epoch (cold curve shifted by 350)")
+        ax.set_xlim(0, PLOT_X_MAX)
         ax.set_ylabel(ylabel)
         ax.grid(alpha=0.25)
         ax.legend()
