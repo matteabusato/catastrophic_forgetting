@@ -374,8 +374,94 @@ removing much of the higher-order image structure.
 
 Implementation: `run_gaussian_clone_experiment.py`,
 `run_gaussian_clone_izar.sh`, and `plot_gaussian_clone_experiment.py`. The
-runner supports seeds 0–4, defaulting to seed 0 for the first run. The
-experiment is prepared but has not been submitted or run. The low-rank
-covariance approximation should be documented as approximate: it retains the
-leading 128 covariance directions and diagonal residual, not every pixel
+runner supports seeds 0–4. Jobs `3271103`–`3271107` were submitted for seeds
+0–4. In the latest Slurm update supplied by the user, jobs `3271103` and
+`3271104` completed with exit code 0; jobs `3271105`, `3271106`, and `3271107`
+were still running, around epoch 400 of the full-data cold-start phase. Their
+current state and final results are unverified from this workspace. The
+low-rank covariance approximation is approximate: it retains
+the leading 128 covariance directions and diagonal residual, not every pixel
 cross-correlation.
+
+## Cross-domain and simplified-model follow-ups — planned
+
+Added 2026-11-30 following supervisor feedback. The CIFAR Gaussian-clone run
+above is a separate 10-class image experiment with ResNet-18. The proposed
+binary synthetic study below is intended to be a simpler, more interpretable
+teacher/student experiment; it should not be conflated with the CIFAR clone.
+
+### 1. Original ResNet-18 on a two-class CIFAR-10 subset
+
+- Keep two CIFAR-10 classes, selected and recorded before running; make the
+  fit/held-out and warm-half splits fixed and stratified by class for each seed.
+- Retain the original ResNet-18 body and the Figure 1 warm/cold schedule:
+  warm trains 350 epochs on half the fit split and 350 on all of it; cold
+  trains 700 epochs on all fit data. Change the classifier head to two logits.
+- Keep the established optimizer, batch size, loss, preprocessing and
+  evaluation metrics. Run seeds 0–4 with paired splits and initializations.
+- Report train and held-out accuracy/cross-entropy; use the official CIFAR-10
+  test set only as a secondary final evaluation if desired.
+
+Implementation is prepared in `run_resnet18_crossdomain.py`, with
+`run_resnet18_cifar2_izar.sh`. The default CIFAR pair is airplane versus
+automobile (class IDs 0 and 1); the runner records this in `run_config.json`.
+It preserves the original three-channel ResNet-18 body and changes only the
+classifier to two logits. Outputs are isolated under
+`outputs/resnet18_cifar2/seed_XX/`. The job has not been submitted.
+
+This tests whether the CIFAR result needs ten classes while keeping the image
+domain and architecture nearly fixed. It is the first planned follow-up.
+
+### 2. Original ResNet-18 protocol on MNIST
+
+- Use MNIST's training data for a fixed, seeded fit/held-out split; stratify
+  by class. Preserve the official MNIST test split for a secondary final
+  check.
+- Keep the ResNet-18 architecture and the same 350-half + 350-full warm
+  schedule versus 700-full cold schedule. Adapt only the input handling and
+  classifier output for MNIST, and record the exact preprocessing/model
+  changes in the run config.
+- Pair warm/cold runs by seed and log per-epoch train and held-out
+  cross-entropy and accuracy.
+
+Implementation is prepared in `run_resnet18_crossdomain.py`, with
+`run_resnet18_mnist_izar.sh`. MNIST images are converted to three channels and
+padded by two pixels per side, preserving the original ResNet-18 input stem
+and 32x32 spatial size. The ten-class output is retained. The runner logs the
+reserved stratified training-set holdout each epoch and evaluates the official
+test split only at the final checkpoints. Outputs are isolated under
+`outputs/resnet18_mnist/seed_XX/`. The job has not been submitted.
+
+This is a second-image-dataset replication, not a clean test of dataset alone
+if input preprocessing or the model stem changes.
+
+### 3. WikiText-2 with a small decoder-only transformer — later
+
+Use next-token language modeling, with the official train/validation/test
+partitions. Warm training uses a fixed half of the training corpus before
+switching to all training text; cold training uses all training text from
+initialization. Match optimizer updates or processed tokens, not nominal
+epochs. Record validation cross-entropy and perplexity throughout, and reserve
+test evaluation for the final comparison. This changes both modality and task,
+so interpret it as a generality check rather than an isolated dataset effect.
+
+### 4. Binary synthetic teacher/student study — later
+
+Begin with balanced two-class data generated from a controlled distribution,
+such as `x | y=±1 ~ N(±mu, Sigma)`, and a linear perceptron/logistic student.
+Choose parameters that make the training problem fit-able, then vary signal
+separation/noise to include a harder setting. Compare warm, cold and LR-rewarm
+training with fixed train sets and fresh independent synthetic test samples.
+Track training fit, test classification error and cross-entropy. Once the
+simple baseline is understood, vary the student architecture and then test
+whether the result depends on model capacity or a mixture-of-experts design.
+
+This is the theory-oriented synthetic experiment. It is distinct from fitting
+ten Gaussians to CIFAR pixels and training ResNet-18.
+
+### Live queue visibility
+
+This local workspace has no Slurm `squeue`/`sacct` commands, so it cannot
+confirm live job states. Use `squeue -u busato` on Izar for the current queue
+and `sacct` for completed job states. The latest reported state is recorded
+above; it is not a live status query.

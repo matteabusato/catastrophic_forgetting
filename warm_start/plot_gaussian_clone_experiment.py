@@ -19,6 +19,8 @@ METRICS = (
     ("synthetic_heldout_loss", "Synthetic held-out cross-entropy", "Cross-entropy"),
     ("real_heldout_loss", "Real held-out cross-entropy", "Cross-entropy"),
 )
+PHASE_ALIGNMENT_EPOCH = 350
+COLD_RUN_EPOCHS = 700
 
 
 def read_rows(path: Path) -> List[Dict[str, str]]:
@@ -54,9 +56,12 @@ def main() -> None:
 
     fig, axes = plt.subplots(2, 3, figsize=(16, 9), sharex=False, constrained_layout=True)
     series = (
-        ("warm_start", "half_data", "Warm: half-data phase", "#77a9d1", "--"),
-        ("warm_start", "full_data", "Warm: full-data phase", "#1769aa", "-"),
-        ("cold_start", "full_data", "Cold: full-data training", "#e87500", "-"),
+        ("warm_start", "half_data", "Warm: half-data phase", "#77a9d1", "--", 0),
+        ("warm_start", "full_data", "Warm: full-data phase", "#1769aa", "-", 0),
+        (
+            "cold_start", "full_data", "Cold: full-data training (aligned at 350)",
+            "#e87500", "-", PHASE_ALIGNMENT_EPOCH,
+        ),
     )
 
     def get_curves(method: str, phase: str, metric: str):
@@ -81,22 +86,28 @@ def main() -> None:
         return common_epochs, means, stds
 
     for axis, (metric, title, ylabel) in zip(axes.flat, METRICS):
-        for method, phase, label, color, linestyle in series:
+        for method, phase, label, color, linestyle, x_offset in series:
             epochs, means, stds = get_curves(method, phase, metric)
             if not epochs:
                 continue
-            line, = axis.plot(epochs, means, color=color, linestyle=linestyle, label=label)
+            plot_epochs = [epoch + x_offset for epoch in epochs]
+            line, = axis.plot(
+                plot_epochs, means, color=color, linestyle=linestyle, label=label
+            )
             if len(args.seeds) > 1:
                 axis.fill_between(
-                    epochs,
+                    plot_epochs,
                     [mean - std for mean, std in zip(means, stds)],
                     [mean + std for mean, std in zip(means, stds)],
                     color=line.get_color(), alpha=0.15, linewidth=0,
                 )
-        axis.axvline(350, color="0.45", linestyle=":", linewidth=1.2)
+        axis.axvline(
+            PHASE_ALIGNMENT_EPOCH, color="0.45", linestyle=":", linewidth=1.2
+        )
         axis.set_title(title)
         axis.set_xlabel("Epochs")
         axis.set_ylabel(ylabel)
+        axis.set_xlim(0, PHASE_ALIGNMENT_EPOCH + COLD_RUN_EPOCHS)
         axis.grid(alpha=0.25)
         axis.legend(fontsize=8)
         if metric.endswith("accuracy"):

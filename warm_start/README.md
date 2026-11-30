@@ -79,6 +79,46 @@ The synthetic held-out evaluation measures generalization within the fitted
 Gaussian mixture; the real held-out evaluation measures transfer from the
 Gaussian clone back to CIFAR-10 images.
 
+## Planned follow-ups: two classes, MNIST, and text
+
+The current CIFAR Gaussian-clone runner is a 10-class ResNet-18 experiment.
+The proposed binary synthetic teacher/student work is a separate experiment
+with a simpler data generator and model. Current plans and caveats are tracked
+in `EXPERIMENT_LOG.md`.
+
+Planned order:
+
+1. Run the original ResNet-18 warm/cold protocol on two CIFAR-10 classes,
+   using paired, class-stratified splits and changing the output head to two
+   classes.
+2. Run the same schedule on MNIST with the ResNet-18 input adapted and the
+   exact preprocessing recorded.
+3. Later, test next-token prediction on WikiText-2 with a small decoder-only
+   transformer. Compare by optimizer updates or processed tokens; report
+   validation cross-entropy and perplexity.
+4. Later, use a controlled binary synthetic distribution with a linear
+   perceptron/logistic student, then vary architectures and possibly test a
+   mixture of experts.
+
+The first two extend the image-classification comparison. WikiText changes
+both the data modality and task. The binary synthetic experiment is intended
+to isolate the training dynamics in a simpler setting. The two ResNet-18
+runners are prepared but have not been submitted. Submit one seed per job from
+the repository root after the current Gaussian-clone jobs finish:
+
+```bash
+SEED=0 sbatch warm_start/run_resnet18_cifar2_izar.sh
+SEED=0 sbatch warm_start/run_resnet18_mnist_izar.sh
+```
+
+Repeat for seeds 1–4 by changing `SEED`. Outputs are isolated by task and seed
+under `warm_start/outputs/resnet18_cifar2/` and
+`warm_start/outputs/resnet18_mnist/`. Each seed writes per-epoch `curves.csv`,
+`run_config.json`, final checkpoints, and `summary_by_seed.csv`. The shared
+runner is `run_resnet18_crossdomain.py`; its CIFAR-2 default pair is airplane
+versus automobile (CIFAR-10 class IDs 0 and 1). MNIST is padded to 32×32 and
+replicated to three channels so the ResNet input stem stays unchanged.
+
 ## ELR re-warming continuations
 
 Each variant starts from `outputs/seed_XX/warm_after_half.pt`, the saved
