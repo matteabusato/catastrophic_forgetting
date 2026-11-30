@@ -342,3 +342,40 @@ The configurable epoch counts are implemented in
 architecture plotter accepts `--run-tag long_warm`, reads the warm phase
 length from each run config, and aligns the cold curves at epoch 700. This
 experiment is prepared but has not yet been submitted or run.
+
+## CIFAR class-Gaussian clone — code prepared
+
+Planned after the user asked to replace natural CIFAR images with controlled
+synthetic data while retaining the original Figure 1 ResNet-18 and schedule.
+This follows the class-conditional Gaussian-clone idea of [Refinetti, Ingrosso,
+and Goldt (2023)](https://proceedings.mlr.press/v202/refinetti23a.html): a
+separate Gaussian per class preserves first/second-order statistics while
+removing much of the higher-order image structure.
+
+- Per seed, split the CIFAR-10 training set using the Figure 1 split. Fit
+  Gaussian parameters from that seed's fit split only; do not use the real
+  held-out split to fit the generator.
+- Match each class mean and approximate its pixel covariance using randomized
+  rank-128 PCA plus a per-pixel diagonal residual. Do not clip generated
+  pixels, since clipping would alter the fitted moments.
+- Generate a fresh 33,333-example synthetic fit set and an independent
+  16,667-example synthetic held-out set from the fitted class-conditional
+  mixture. Evaluate the untouched 16,667-example real held-out split as a
+  secondary transfer measure.
+- Use the CIFAR ResNet-18 from `replicate_figure1.py`. Warm: 350 epochs on
+  half the synthetic fit set, then 350 on all of it with fresh Adam state.
+  Cold: 700 epochs on all synthetic fit data.
+- Keep batch size 128, Adam `1e-3`, zero weight decay, cross-entropy, no
+  augmentation, and normalization to mean/std `0.5`.
+- Log train metrics plus synthetic-held-out and real-held-out loss/accuracy
+  every epoch. Save generator statistics, run config, warm-half/final and
+  cold-final checkpoints, and endpoint differences in
+  `outputs/synthetic_gaussian/seed_XX/`.
+
+Implementation: `run_gaussian_clone_experiment.py`,
+`run_gaussian_clone_izar.sh`, and `plot_gaussian_clone_experiment.py`. The
+runner supports seeds 0–4, defaulting to seed 0 for the first run. The
+experiment is prepared but has not been submitted or run. The low-rank
+covariance approximation should be documented as approximate: it retains the
+leading 128 covariance directions and diagonal residual, not every pixel
+cross-correlation.

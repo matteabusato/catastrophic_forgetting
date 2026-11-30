@@ -45,6 +45,40 @@ This writes `warm_start/outputs/figure1_replication_with_lr_rewarm.png` and
 requires `outputs/seed_XX/lr_rewarm/curves.csv` for all five seeds. It uses the
 LR-rewarm epochs 351–700 so the added curve fits the same 0–700 view.
 
+## Synthetic class-Gaussian CIFAR experiment
+
+`run_gaussian_clone_experiment.py` uses the original Figure 1 ResNet-18 and
+schedule: warm start trains for 350 epochs on half of the fit data and then
+350 on the full fit data; cold start trains for 700 epochs on the full fit
+data. For each seed, it fits class-conditional Gaussian statistics using
+only that seed's CIFAR fit split, then creates fresh synthetic fit and
+synthetic held-out samples. Each class mean is matched and its covariance is
+approximated with randomized rank-128 PCA plus a diagonal residual. Generated
+pixels are not clipped, so clipping does not distort those moments.
+
+Every epoch logs training metrics and evaluates on both the fresh synthetic
+held-out set and the untouched real held-out CIFAR split. It also saves the
+Gaussian generator statistics, run configuration, checkpoints, and endpoint
+summary under `warm_start/outputs/synthetic_gaussian/seed_XX/`.
+
+Submit seed 0 from the repository root with:
+
+```bash
+sbatch warm_start/run_gaussian_clone_izar.sh
+```
+
+Repeat with seeds 1–4 by setting `SEED`. The plotter can show one seed or
+aggregate multiple seeds with mean and standard-deviation bands:
+
+```bash
+python warm_start/plot_gaussian_clone_experiment.py --seeds 0
+python warm_start/plot_gaussian_clone_experiment.py --seeds 0 1 2 3 4
+```
+
+The synthetic held-out evaluation measures generalization within the fitted
+Gaussian mixture; the real held-out evaluation measures transfer from the
+Gaussian clone back to CIFAR-10 images.
+
 ## ELR re-warming continuations
 
 Each variant starts from `outputs/seed_XX/warm_after_half.pt`, the saved
