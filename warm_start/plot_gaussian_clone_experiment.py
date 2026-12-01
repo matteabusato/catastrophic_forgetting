@@ -20,7 +20,7 @@ METRICS = (
     ("real_heldout_loss", "Real held-out cross-entropy", "Cross-entropy"),
 )
 PHASE_ALIGNMENT_EPOCH = 350
-COLD_RUN_EPOCHS = 700
+PLOT_X_MAX = 700
 
 
 def read_rows(path: Path) -> List[Dict[str, str]]:
@@ -107,7 +107,7 @@ def main() -> None:
         axis.set_title(title)
         axis.set_xlabel("Epochs")
         axis.set_ylabel(ylabel)
-        axis.set_xlim(0, PHASE_ALIGNMENT_EPOCH + COLD_RUN_EPOCHS)
+        axis.set_xlim(0, PLOT_X_MAX)
         axis.grid(alpha=0.25)
         axis.legend(fontsize=8)
         if metric.endswith("accuracy"):
