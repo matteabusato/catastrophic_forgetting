@@ -351,3 +351,47 @@ Test LR rewarming from a random initialization, without the warm-start
 initialization. The schedule timing and training budget are still to be
 specified. This experiment has not been implemented or run; see
 `EXPERIMENT_LOG.md` for the running record.
+
+## Two-class CIFAR Gaussian clone with full empirical covariance
+
+This experiment fits a two-component Gaussian mixture to the CIFAR-10
+airplane (class 0) and automobile (class 1) images. It computes each class
+mean and the full unbiased 3072 by 3072 covariance from all 5,000 corresponding
+images in the official CIFAR-10 **training** split. The official test split is
+not read by the fitting script. It is used only for a secondary final
+evaluation after training. The covariance is not rank-truncated; generated
+values are not clipped to the pixel range.
+
+The generator parameters and the synthetic train and held-out samples are
+created once, then reused unchanged for model seeds 0–4. The warm arm trains
+for 350 epochs on a fixed balanced half of the synthetic training set, resets
+Adam's state, then trains 350 epochs on the full synthetic set. The cold arm
+starts from a fresh initialization and trains 700 epochs on the full set.
+Both arms log synthetic held-out accuracy and cross-entropy each epoch. CIFAR's
+official test subset for the two classes is evaluated only at the end.
+
+Run these jobs from the repository root on Izar. Submit the one-time Gaussian
+fit first, wait until it completes successfully, and only then submit one
+training job per seed:
+
+```bash
+sbatch warm_start/prepare_cifar2_full_gaussian_izar.sh
+
+# After the preparation job completes:
+for seed in 0 1 2 3 4; do
+  SEED="$seed" sbatch warm_start/run_cifar2_full_gaussian_izar.sh
+done
+```
+
+Once all five training jobs finish, aggregate the per-seed plots and summaries:
+
+```bash
+python warm_start/plot_cifar2_full_gaussian.py --seeds 0 1 2 3 4
+```
+
+Generator artifacts are under
+`warm_start/outputs/cifar2_full_gaussian/data/`. Per-seed curves, checkpoints,
+and final secondary test metrics are under `seed_XX/`; aggregate artifacts are
+under `multiseed/`. The plot shifts cold training right by 350 epochs to line
+up its full-data phase with the warm arm's full-data phase. This is a visual
+alignment; cold still receives 700 full-data epochs.
