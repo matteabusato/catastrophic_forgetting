@@ -383,6 +383,12 @@ low-rank covariance approximation is approximate: it retains
 the leading 128 covariance directions and diagonal residual, not every pixel
 cross-correlation.
 
+`plot_gaussian_generator_stats.py` reconstructs each seed's ten 3072x3072
+approximate covariance matrices and plots them with a shared color scale; it
+also plots the ten mean images. Outputs go under the seed's `diagnostics/`
+directory. This diagnostic script has been prepared but not run in this local
+workspace because the cluster run outputs are not mounted here.
+
 ## Cross-domain and simplified-model follow-ups — planned
 
 Added 2026-11-30 following supervisor feedback. The CIFAR Gaussian-clone run

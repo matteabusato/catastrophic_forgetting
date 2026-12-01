@@ -79,6 +79,18 @@ The synthetic held-out evaluation measures generalization within the fitted
 Gaussian mixture; the real held-out evaluation measures transfer from the
 Gaussian clone back to CIFAR-10 images.
 
+Inspect the fitted generator for one seed with:
+
+```bash
+python warm_start/plot_gaussian_generator_stats.py --seed 0
+```
+
+This saves a 10-class mean-image grid and a 10-panel reconstructed covariance
+matrix figure under `warm_start/outputs/synthetic_gaussian/seed_00/diagnostics/`.
+The covariance matrices are reconstructed from the saved low-rank PCA basis,
+eigenvalues, and diagonal residual, and use one shared color scale for
+comparison across classes.
+
 ## Planned follow-ups: two classes, MNIST, and text
 
 The current CIFAR Gaussian-clone runner is a 10-class ResNet-18 experiment.
