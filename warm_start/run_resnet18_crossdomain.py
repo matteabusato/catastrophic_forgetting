@@ -25,7 +25,7 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader, SubsetRandomSampler
+from torch.utils.data import DataLoader, Subset, SubsetRandomSampler
 from torchvision import datasets, transforms
 
 from replicate_figure1 import (
@@ -148,9 +148,17 @@ def make_loader(
 ) -> DataLoader:
     generator = torch.Generator()
     generator.manual_seed(sampler_seed)
-    sampler = SubsetRandomSampler(list(indices), generator=generator) if shuffle else None
+    indices = list(indices)
+    if shuffle:
+        dataset_for_loader = dataset
+        sampler = SubsetRandomSampler(indices, generator=generator)
+    else:
+        # With no sampler, DataLoader would silently iterate the whole dataset,
+        # ignoring the held-out/test indices supplied by the caller.
+        dataset_for_loader = Subset(dataset, indices)
+        sampler = None
     return DataLoader(
-        dataset,
+        dataset_for_loader,
         batch_size=BATCH_SIZE,
         sampler=sampler,
         shuffle=False,

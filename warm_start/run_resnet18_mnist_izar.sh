@@ -24,9 +24,10 @@ export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 SEED="${SEED:-0}"
 SEED_DIR="$(printf 'seed_%02d' "$SEED")"
+OUTPUT_DIR="${OUTPUT_DIR:-warm_start/outputs/resnet18_mnist/$SEED_DIR}"
 
 python -u warm_start/run_resnet18_crossdomain.py \
     --task mnist \
     --seed "$SEED" \
     --data-root "${MNIST_ROOT:-$PWD/warm_start/data}" \
-    --output-dir "warm_start/outputs/resnet18_mnist/$SEED_DIR"
+    --output-dir "$OUTPUT_DIR"
