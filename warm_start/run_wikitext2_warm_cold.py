@@ -24,9 +24,9 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Subset, TensorDataset
 
 
-# The legacy global S3 endpoint redirects this bucket request without a usable
-# Location header. Use the bucket's us-west-2 endpoint directly.
-WIKITEXT_URL = "https://research.metamind.io.s3-us-west-2.amazonaws.com/wikitext/wikitext-2-v1.zip"
+# Path-style addressing avoids TLS wildcard certificate mismatches for this
+# dotted bucket name (research.metamind.io).
+WIKITEXT_URL = "https://s3.us-west-2.amazonaws.com/research.metamind.io/wikitext/wikitext-2-v1.zip"
 SPECIALS = ("<unk>", "<eos>")
 DEFAULT_UPDATES = 6000
 DEFAULT_EVAL_EVERY = 250
