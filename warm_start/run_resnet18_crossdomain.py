@@ -48,6 +48,10 @@ from replicate_figure1 import (
 
 TASKS = ("cifar10_two_class", "mnist")
 CIFAR_CLASS_IDS = (0, 1)  # airplane versus automobile
+CIFAR_CLASS_NAMES = (
+    "airplane", "automobile", "bird", "cat", "deer",
+    "dog", "frog", "horse", "ship", "truck",
+)
 NUM_SEEDS = 5
 NUM_WORKERS = 0
 
@@ -57,6 +61,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=TASKS, required=True)
     parser.add_argument("--seed", type=int, default=0, choices=range(NUM_SEEDS))
+    parser.add_argument(
+        "--cifar-classes", nargs=2, type=int, default=CIFAR_CLASS_IDS,
+        metavar=("CLASS_A", "CLASS_B"),
+        help="Two CIFAR-10 class IDs, in output-label order (default: 0 1).",
+    )
     parser.add_argument(
         "--data-root", type=Path,
         default=Path(os.environ.get("WARM_START_DATA_ROOT", script_dir / "data")),
@@ -85,7 +94,7 @@ def make_transform(task: str) -> transforms.Compose:
     return transforms.Compose(steps)
 
 
-def load_datasets(task: str, data_root: Path):
+def load_datasets(task: str, data_root: Path, cifar_class_ids: Sequence[int] = CIFAR_CLASS_IDS):
     transform = make_transform(task)
     if task == "cifar10_two_class":
         trainset = datasets.CIFAR10(
@@ -94,12 +103,17 @@ def load_datasets(task: str, data_root: Path):
         testset = datasets.CIFAR10(
             root=str(data_root), train=False, download=True, transform=transform
         )
-        selected = set(CIFAR_CLASS_IDS)
+        cifar_class_ids = tuple(int(class_id) for class_id in cifar_class_ids)
+        selected = set(cifar_class_ids)
         train_targets = np.asarray(trainset.targets, dtype=np.int64)
         test_targets = np.asarray(testset.targets, dtype=np.int64)
         train_indices = np.flatnonzero(np.isin(train_targets, list(selected)))
         test_indices = np.flatnonzero(np.isin(test_targets, list(selected)))
-        return trainset, testset, train_indices, test_indices, list(CIFAR_CLASS_IDS)
+        # The two selected original CIFAR labels must map to model outputs 0 and 1.
+        class_to_label = {class_id: label for label, class_id in enumerate(cifar_class_ids)}
+        trainset.targets = [class_to_label.get(int(target), -1) for target in train_targets]
+        testset.targets = [class_to_label.get(int(target), -1) for target in test_targets]
+        return trainset, testset, train_indices, test_indices, list(range(2))
 
     trainset = datasets.MNIST(
         root=str(data_root), train=True, download=True, transform=transform
@@ -311,8 +325,12 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     seed_everything(args.seed)
 
+    cifar_class_ids = tuple(args.cifar_classes)
+    if args.task == "cifar10_two_class":
+        if len(set(cifar_class_ids)) != 2 or any(class_id < 0 or class_id >= 10 for class_id in cifar_class_ids):
+            raise ValueError("--cifar-classes must be two distinct IDs from 0 through 9")
     trainset, testset, candidate_indices, official_test_indices, labels = load_datasets(
-        args.task, args.data_root
+        args.task, args.data_root, cifar_class_ids
     )
     train_targets = trainset.targets
     fit_indices, heldout_indices, half_fit_indices = stratified_fit_split(
@@ -327,7 +345,11 @@ def main() -> None:
     config = {
         "task": args.task,
         "dataset": "CIFAR-10" if args.task == "cifar10_two_class" else "MNIST",
-        "selected_cifar_class_ids": list(CIFAR_CLASS_IDS) if args.task == "cifar10_two_class" else None,
+        "selected_cifar_class_ids": list(cifar_class_ids) if args.task == "cifar10_two_class" else None,
+        "selected_cifar_class_names": (
+            [CIFAR_CLASS_NAMES[class_id] for class_id in cifar_class_ids]
+            if args.task == "cifar10_two_class" else None
+        ),
         "seed": args.seed,
         "architecture": "Original Ash-Adams CIFAR ResNet-18 [2,2,2,2], widths 16/32/64/128",
         "num_classes": num_classes,

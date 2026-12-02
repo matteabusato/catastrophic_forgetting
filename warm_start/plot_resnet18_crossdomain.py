@@ -13,6 +13,10 @@ import numpy as np
 
 
 WARM_PHASE_EPOCHS = 350
+CIFAR_CLASS_NAMES = (
+    "airplane", "automobile", "bird", "cat", "deer",
+    "dog", "frog", "horse", "ship", "truck",
+)
 SERIES = (
     ("warm_start", "half_data", "#78A9D1", "Warm: half-data phase", "--"),
     ("warm_start", "full_data", "#2166AC", "Warm: full-data phase", "-"),
@@ -152,7 +156,21 @@ def main() -> None:
         ax.grid(alpha=0.25)
         ax.legend()
 
-    title_task = "CIFAR-10 two-class" if args.task == "cifar10_two_class" else "MNIST"
+    if args.task == "cifar10_two_class":
+        config_path = input_dir / "seed_00" / "run_config.json"
+        if config_path.is_file():
+            run_config = json.loads(config_path.read_text())
+            pair_names = run_config.get("selected_cifar_class_names")
+            if not pair_names:
+                pair_names = [
+                    CIFAR_CLASS_NAMES[class_id]
+                    for class_id in run_config["selected_cifar_class_ids"]
+                ]
+            title_task = f"CIFAR-10: {pair_names[0]} vs {pair_names[1]}"
+        else:
+            title_task = "CIFAR-10 two-class"
+    else:
+        title_task = "MNIST"
     subtitle = (
         "Evaluation panels use the full training set; they are not held-out metrics"
         if legacy_evaluation else "Evaluation panels use the reserved held-out split"
