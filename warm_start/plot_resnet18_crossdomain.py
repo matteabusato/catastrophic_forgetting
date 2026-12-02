@@ -148,7 +148,7 @@ def main() -> None:
         ax.set_title(title)
         ax.set_xlabel("Epochs")
         ax.set_ylabel(ylabel)
-        ax.set_xlim(0, WARM_PHASE_EPOCHS + 700)
+        ax.set_xlim(0, 700)
         ax.grid(alpha=0.25)
         ax.legend()
 
