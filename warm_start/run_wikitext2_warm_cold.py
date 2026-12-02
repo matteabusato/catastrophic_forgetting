@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import fcntl
 import json
 import math
 import os
@@ -12,7 +13,6 @@ import random
 import shutil
 import time
 import urllib.request
-import zipfile
 from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -24,9 +24,22 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader, Subset, TensorDataset
 
 
-# Path-style addressing avoids TLS wildcard certificate mismatches for this
-# dotted bucket name (research.metamind.io).
-WIKITEXT_URL = "https://s3.us-west-2.amazonaws.com/research.metamind.io/wikitext/wikitext-2-v1.zip"
+# Pin the Salesforce-hosted Hugging Face dataset revision for reproducibility.
+HF_DATASET_REVISION = "b08601e04326c79dfdd32d625aee71d232d685c3"
+HF_DATASET_BASE_URL = (
+    "https://huggingface.co/datasets/Salesforce/wikitext/resolve/"
+    f"{HF_DATASET_REVISION}/wikitext-2-v1"
+)
+HF_PARQUET_FILES = {
+    "train": "train-00000-of-00001.parquet",
+    "validation": "validation-00000-of-00001.parquet",
+    "test": "test-00000-of-00001.parquet",
+}
+TOKEN_FILENAMES = {
+    "train": "wiki.train.tokens",
+    "validation": "wiki.valid.tokens",
+    "test": "wiki.test.tokens",
+}
 SPECIALS = ("<unk>", "<eos>")
 DEFAULT_UPDATES = 6000
 DEFAULT_EVAL_EVERY = 250
@@ -83,43 +96,51 @@ def find_dataset_files(data_root: Path) -> Dict[str, Path] | None:
     return found
 
 
-def download_archive(data_root: Path) -> Path:
-    data_root.mkdir(parents=True, exist_ok=True)
-    archive = data_root / "wikitext-2-v1.zip"
-    if archive.is_file():
-        return archive
-    temp_path = data_root / f"wikitext-2-v1.{os.getpid()}.download"
-    print(f"downloading WikiText-2 from {WIKITEXT_URL}", flush=True)
-    try:
-        with urllib.request.urlopen(WIKITEXT_URL, timeout=120) as response, temp_path.open("wb") as out:
-            shutil.copyfileobj(response, out)
-        os.replace(temp_path, archive)
-    finally:
-        if temp_path.exists():
-            temp_path.unlink()
-    return archive
-
-
 def load_split_lines(data_root: Path) -> Dict[str, List[str]]:
     files = find_dataset_files(data_root)
     if files is not None:
         return {split: path.read_text(encoding="utf-8").splitlines() for split, path in files.items()}
 
-    archive = download_archive(data_root)
-    expected = {
-        "train": "wiki.train.tokens",
-        "validation": "wiki.valid.tokens",
-        "test": "wiki.test.tokens",
-    }
-    with zipfile.ZipFile(archive) as zipped:
-        names_by_basename = {Path(name).name: name for name in zipped.namelist()}
-        missing = [filename for filename in expected.values() if filename not in names_by_basename]
-        if missing:
-            raise RuntimeError(f"WikiText archive is missing files: {missing}")
-        return {
-            split: zipped.read(names_by_basename[filename]).decode("utf-8").splitlines()
-            for split, filename in expected.items()
-        }
+    data_root.mkdir(parents=True, exist_ok=True)
+    # Multiple Slurm seeds share the same data directory. Serialize first-time
+    # download/conversion so no process reads partially written split files.
+    lock_path = data_root / ".wikitext2_download.lock"
+    with lock_path.open("a") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        files = find_dataset_files(data_root)
+        if files is None:
+            try:
+                import pyarrow.parquet as parquet
+            except ImportError as exc:
+                raise RuntimeError(
+                    "WikiText-2 is hosted as Parquet on Hugging Face; install pyarrow "
+                    "in the active environment with `python -m pip install pyarrow`."
+                ) from exc
+
+            for split, parquet_name in HF_PARQUET_FILES.items():
+                parquet_path = data_root / parquet_name
+                if not parquet_path.is_file():
+                    temp_path = data_root / f"{parquet_name}.{os.getpid()}.download"
+                    url = f"{HF_DATASET_BASE_URL}/{parquet_name}"
+                    print(f"downloading WikiText-2 {split} split from {url}", flush=True)
+                    try:
+                        with urllib.request.urlopen(url, timeout=120) as response, temp_path.open("wb") as out:
+                            shutil.copyfileobj(response, out)
+                        os.replace(temp_path, parquet_path)
+                    finally:
+                        if temp_path.exists():
+                            temp_path.unlink()
+
+                text_rows = parquet.read_table(parquet_path, columns=["text"])["text"].to_pylist()
+                token_path = data_root / TOKEN_FILENAMES[split]
+                temp_tokens = data_root / f"{TOKEN_FILENAMES[split]}.{os.getpid()}.tmp"
+                temp_tokens.write_text("\n".join(row or "" for row in text_rows) + "\n", encoding="utf-8")
+                os.replace(temp_tokens, token_path)
+
+        files = find_dataset_files(data_root)
+        if files is None:
+            raise RuntimeError(f"Could not prepare all WikiText-2 splits in {data_root}")
+        return {split: path.read_text(encoding="utf-8").splitlines() for split, path in files.items()}
 
 
 def tokenize_lines(lines: List[str]) -> List[str]:
@@ -396,8 +417,9 @@ def main() -> None:
     initial_state = {name: tensor.to(device) for name, tensor in initial_state.items()}
 
     config = {
-        "dataset": "WikiText-2 word-level (official v1 archive)",
-        "dataset_url": WIKITEXT_URL,
+        "dataset": "WikiText-2 word-level v1 (Salesforce Hugging Face Parquet)",
+        "dataset_url": HF_DATASET_BASE_URL,
+        "dataset_revision": HF_DATASET_REVISION,
         "tokenization": "whitespace; <eos> inserted at article-title boundaries and end of split",
         "vocabulary": "built from training split only; validation/test OOV tokens map to <unk>",
         "train_windows": len(train_data),
