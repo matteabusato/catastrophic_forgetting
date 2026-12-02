@@ -13,12 +13,6 @@ import numpy as np
 
 
 WARM_PHASE_EPOCHS = 350
-METRICS = (
-    ("train_accuracy", "Training accuracy", "Accuracy"),
-    ("heldout_accuracy", "Legacy full-training-set evaluation accuracy", "Accuracy"),
-    ("train_loss", "Training cross-entropy", "Cross-entropy"),
-    ("heldout_loss", "Legacy full-training-set evaluation cross-entropy", "Cross-entropy"),
-)
 SERIES = (
     ("warm_start", "half_data", "#78A9D1", "Warm: half-data phase", "--"),
     ("warm_start", "full_data", "#2166AC", "Warm: full-data phase", "-"),
@@ -31,6 +25,15 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=("mnist", "cifar10_two_class"), default="mnist")
     parser.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3, 4])
+    parser.add_argument(
+        "--evaluation-kind",
+        choices=("heldout", "legacy_full_train"),
+        default=None,
+        help=(
+            "Label the per-epoch evaluation curves as held-out or legacy full-training-set. "
+            "Defaults to legacy_full_train for MNIST and heldout for CIFAR-2."
+        ),
+    )
     parser.add_argument(
         "--input-dir", type=Path, default=None,
         help="Run root, e.g. outputs/resnet18_mnist or outputs/resnet18_mnist_fixed.",
@@ -83,9 +86,26 @@ def aggregate_curve(rows, metric: str, method: str, stage: str, seeds):
 def main() -> None:
     args = parse_args()
     script_dir = Path(__file__).resolve().parent
-    input_dir = args.input_dir or script_dir / "outputs" / f"resnet18_{args.task}"
-    output_dir = args.output_dir or input_dir / "multiseed_legacy_plot"
+    default_roots = {
+        "mnist": "resnet18_mnist",
+        "cifar10_two_class": "resnet18_cifar2_fixed",
+    }
+    input_dir = args.input_dir or script_dir / "outputs" / default_roots[args.task]
+    evaluation_kind = args.evaluation_kind or (
+        "legacy_full_train" if args.task == "mnist" else "heldout"
+    )
+    legacy_evaluation = evaluation_kind == "legacy_full_train"
+    output_name = "multiseed_legacy_plot" if legacy_evaluation else "multiseed_plot"
+    output_dir = args.output_dir or input_dir / output_name
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    eval_prefix = "Legacy full-training-set evaluation" if legacy_evaluation else "Held-out"
+    metrics = (
+        ("train_accuracy", "Training accuracy", "Accuracy"),
+        ("heldout_accuracy", f"{eval_prefix} accuracy", "Accuracy"),
+        ("train_loss", "Training cross-entropy", "Cross-entropy"),
+        ("heldout_loss", f"{eval_prefix} cross-entropy", "Cross-entropy"),
+    )
 
     curve_rows = []
     summary_rows = []
@@ -100,20 +120,21 @@ def main() -> None:
             row["seed"] = str(seed)
         curve_rows.extend(rows)
         for result in json.loads(summary_path.read_text()):
-            summary_rows.append({
+            summary_row = {
                 "seed": seed,
                 "method": result["method"],
                 "official_test_loss": result["official_test_loss"],
                 "official_test_accuracy": result["official_test_accuracy"],
-                "legacy_full_train_eval_loss": result["final_heldout_loss"],
-                "legacy_full_train_eval_accuracy": result["final_heldout_accuracy"],
-            })
+            }
+            summary_row[f"{evaluation_kind}_loss"] = result["final_heldout_loss"]
+            summary_row[f"{evaluation_kind}_accuracy"] = result["final_heldout_accuracy"]
+            summary_rows.append(summary_row)
 
     write_csv(output_dir / "summary_by_seed.csv", summary_rows)
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9), sharex=False, constrained_layout=True)
-    for ax, (metric, title, ylabel) in zip(axes.flat, METRICS):
+    for ax, (metric, title, ylabel) in zip(axes.flat, metrics):
         for method, stage, color, label, linestyle in SERIES:
             x, mean, std = aggregate_curve(curve_rows, metric, method, stage, args.seeds)
             ax.plot(x, mean, color=color, linestyle=linestyle, linewidth=1.25, label=label)
@@ -121,21 +142,23 @@ def main() -> None:
                 lower = np.maximum(0.0, mean - std)
                 upper = np.minimum(1.0, mean + std)
             else:
-                lower, upper = mean - std, mean + std
+                lower, upper = np.maximum(0.0, mean - std), mean + std
             ax.fill_between(x, lower, upper, color=color, alpha=0.17, linewidth=0)
         ax.axvline(WARM_PHASE_EPOCHS, color="0.5", linestyle=":", linewidth=1.3)
         ax.set_title(title)
-        ax.set_xlabel("Epochs (cold curve offset by 350)")
+        ax.set_xlabel("Epochs")
         ax.set_ylabel(ylabel)
         ax.set_xlim(0, WARM_PHASE_EPOCHS + 700)
         ax.grid(alpha=0.25)
         ax.legend()
 
-    fig.suptitle(
-        f"ResNet-18 on {args.task}: previous five-seed runs\n"
+    title_task = "CIFAR-10 two-class" if args.task == "cifar10_two_class" else "MNIST"
+    subtitle = (
         "Evaluation panels use the full training set; they are not held-out metrics"
+        if legacy_evaluation else "Evaluation panels use the reserved held-out split"
     )
-    plot_path = output_dir / "legacy_multiseed_metrics.png"
+    fig.suptitle(f"ResNet-18 on {title_task}: five seeds\n{subtitle}")
+    plot_path = output_dir / "multiseed_metrics.png"
     fig.savefig(plot_path, dpi=180)
     plt.close(fig)
     print(f"plot={plot_path.resolve()}")
