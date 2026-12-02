@@ -503,3 +503,115 @@ This local workspace has no Slurm `squeue`/`sacct` commands, so it cannot
 confirm live job states. Use `squeue -u busato` on Izar for the current queue
 and `sacct` for completed job states. The latest reported state is recorded
 above; it is not a live status query.
+
+## Results and job status reconciliation — 2026-12-03
+
+This section records later results and supersedes earlier entries above that
+still describe these experiments as planned, unsubmitted, or uninspected. Job
+states below are user-reported; this workspace cannot query Izar live.
+
+### Completed and visually reviewed
+
+- **Long-run CIFAR-10 warm/cold/LR-rewarm:** a plot through 3,500 full-data
+  epochs was generated and discussed. The displayed held-out accuracies ended
+  close together, while held-out cross-entropies separated substantially,
+  particularly for LR re-warming. This was a visual review; the final
+  per-seed summaries and exact number of completed seeds still need checking
+  in `outputs/long_run/` before quoting aggregate numbers.
+- **Four CIFAR-10 architecture comparisons:** five-seed plots were generated
+  for the tanh MLP, wide ReLU MLP, plain CNN without skips, and tiny ViT.
+  Qualitatively, cold-start ended with higher held-out accuracy in each plot.
+  A paired per-seed endpoint table and uncertainty analysis have not yet been
+  reviewed. The proposed 700-epoch warm-phase follow-up for the two MLPs is
+  implemented, but no submission was reported.
+- **Ten-class low-rank CIFAR Gaussian clone:** the five-seed aggregate plot was
+  generated and reviewed. On the real CIFAR held-out split, cold-start had
+  lower cross-entropy while accuracy was similar. The synthetic held-out
+  accuracy was near saturation. Mean-image and approximate rank-128 covariance
+  diagnostics were also generated and inspected. A numerical paired summary
+  remains to be extracted from the CSVs.
+- **ResNet-18 on CIFAR-2, airplane versus automobile (0/1):** corrected jobs
+  `3273320`–`3273324` completed with exit code 0. Their five-seed held-out plot
+  was generated with the x-axis capped at 700. Accuracy and cross-entropy
+  curves were visually close by the end, with no clear warm/cold gap for this
+  pair. The official test endpoint summaries have not yet been tabulated.
+- **Full-covariance CIFAR-2 Gaussian preparation:** preparation job `3272088`
+  (`ws-cifar2-gauss-fit`) completed on 2026-12-01 with exit code 0. Izar has
+  `generator_config.json`, `generator_stats.npz`, and `synthetic_data.npz` in
+  `outputs/cifar2_full_gaussian/data/`. The reported `sacct` query found no
+  `ws-cifar2-fullg` model-training jobs, and `find` found no seed curves,
+  summaries, configs, or final checkpoints. The generator is ready; the
+  ResNet training jobs have not yet been submitted.
+
+### Completed runs that still need valid quantitative analysis
+
+- **Earlier ResNet-18 MNIST batch:** jobs `3271999`, `3272001`, `3272003`,
+  `3272005`, and `3272007` completed with exit code 0. Their per-epoch
+  evaluation loader used the full MNIST training set, so those evaluation
+  curves are not held-out results. The training curves are usable, and the
+  final official MNIST test metrics were saved in the per-seed summaries; those
+  official-test values have not yet been compared across seeds and methods.
+- **Architecture study:** the visual conclusion above has not been backed by
+  paired per-seed difference estimates or confidence intervals.
+- **Long-run and Gaussian-clone studies:** plots were discussed, but exact
+  seed counts, missing runs, and paired endpoint statistics still need to be
+  checked against `summary_by_seed.csv` and `summary_across_seeds.csv` on Izar.
+
+### Failed, corrected, or awaiting runs
+
+- **Initial CIFAR-2 jobs:** jobs `3271998`, `3272000`, `3272002`, `3272004`,
+  and `3272006` failed because original CIFAR class IDs were not remapped to
+  the two output labels. The runner and loader were corrected afterward.
+- **Corrected MNIST batch:** jobs `3273325`–`3273329` were still running on
+  nodes `i12`, `i46`, `i08`, `i33`, and `i45` in the latest queue snapshot.
+  They use the corrected reserved held-out loader. No completion state or
+  plots have been reported since that snapshot.
+- **Additional CIFAR class pairs:** five seeds were submitted for cat/dog
+  (3/5), automobile/truck (1/9), and airplane/frog (0/6). Outputs are
+  separated under `outputs/resnet18_cifar2_<pair>/seed_XX/`. Jobs
+  `3273976`–`3273990` were all pending for Priority in the latest queue
+  snapshot. These are the natural-image pair experiments, not the
+  full-covariance Gaussian training jobs.
+- **WikiText-2 pilot:** job `3273330` failed because the old dataset S3 source
+  returned a certificate hostname mismatch; the corrected path-style S3 URL
+  then returned 403. The runner now downloads a pinned Salesforce Hugging
+  Face Parquet revision and converts it to token files. Izar's `curl` check
+  followed the Hugging Face redirect and got HTTP 200. The runner requires
+  `pyarrow`. Corrected pilot job `3273973` (`ws-wikitext2`) was pending for
+  Priority in the latest queue snapshot.
+- **Full-covariance Gaussian model training** and the **binary synthetic
+  teacher/student experiment** remain without confirmed training results.
+
+### Best next analysis pass
+
+1. On Izar, inspect `outputs/long_run/summary_by_seed.csv` and
+   `summary_across_seeds.csv`; verify all seed/method endpoints before
+   reporting the 3,500-epoch conclusion.
+2. Aggregate the five earlier MNIST jobs' `official_test_accuracy` and
+   `official_test_loss` by seed and method. Do not use their per-epoch
+   full-training-set evaluation curves as generalization metrics.
+3. Extract paired warm-minus-cold final held-out accuracy and cross-entropy
+   differences for the four architecture runs and low-rank Gaussian runs.
+4. Once the corrected MNIST and new CIFAR-2 pair jobs finish, plot and compare
+   their reserved held-out curves and official-test endpoints.
+
+### Planned simple models on CIFAR-2 — implemented, not submitted
+
+Two standalone runners are prepared for the airplane/automobile pair (class
+IDs 0/1): a linear two-logit perceptron over flattened CIFAR pixels, and a
+three-layer MLP with 512- and 256-unit ReLU hidden layers. Each run uses a
+seeded, class-stratified split of the official CIFAR-10 training images: two
+thirds for fitting and one third reserved for held-out evaluation. Both
+architectures use the same split and preprocessing for a given seed. The
+official CIFAR test subset is evaluated only at the end.
+
+For each architecture and seed, the warm arm trains 350 epochs on a fixed
+balanced half of the fit split, resets Adam state, and trains another 350
+epochs on the whole fit split. The cold arm starts from scratch and trains
+350 epochs on the whole fit split. Both use Adam (1e-3), batch size 128,
+cross-entropy, no weight decay, and no augmentation. This is the requested
+schedule, but it gives warm twice as many epochs and examples processed as
+cold; comparisons should report that budget difference alongside held-out
+metrics. Submit five seeds per architecture (10 jobs total). Each job writes
+curves, config, checkpoints, and summary under its architecture/pair/seed
+directory. No jobs have been submitted yet.

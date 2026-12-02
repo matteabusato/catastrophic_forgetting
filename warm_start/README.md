@@ -91,45 +91,70 @@ The covariance matrices are reconstructed from the saved low-rank PCA basis,
 eigenvalues, and diagonal residual, and use one shared color scale for
 comparison across classes.
 
-## Planned follow-ups: two classes, MNIST, and text
+## Cross-domain and CIFAR class-pair follow-ups
 
-The current CIFAR Gaussian-clone runner is a 10-class ResNet-18 experiment.
-The proposed binary synthetic teacher/student work is a separate experiment
-with a simpler data generator and model. Current plans and caveats are tracked
-in `EXPERIMENT_LOG.md`.
+Status recorded 2026-12-03; see `EXPERIMENT_LOG.md` for the run-by-run record.
 
-Planned order:
+The original ResNet-18 two-class CIFAR comparison has been completed for
+airplane versus automobile (class IDs 0 and 1), with five seeds. Its corrected
+held-out plot showed little warm/cold separation by the end of training. The
+runner now accepts any two CIFAR-10 class IDs, remaps them to output labels 0
+and 1, and records class IDs/names in `run_config.json`. Three follow-up pairs
+have been submitted for seeds 0–4: cat/dog (3/5), automobile/truck (1/9), and
+airplane/frog (0/6). Outputs are separated under
+`warm_start/outputs/resnet18_cifar2_<pair>/seed_XX/`.
 
-1. Run the original ResNet-18 warm/cold protocol on two CIFAR-10 classes,
-   using paired, class-stratified splits and changing the output head to two
-   classes.
-2. Run the same schedule on MNIST with the ResNet-18 input adapted and the
-   exact preprocessing recorded.
-3. Later, test next-token prediction on WikiText-2 with a small decoder-only
-   transformer. Compare by optimizer updates or processed tokens; report
-   validation cross-entropy and perplexity.
-4. Later, use a controlled binary synthetic distribution with a linear
-   perceptron/logistic student, then vary architectures and possibly test a
-   mixture of experts.
+Five corrected MNIST jobs were submitted under
+`warm_start/outputs/resnet18_mnist_fixed/seed_XX/`. They use the same
+350-half + 350-full warm schedule versus 700-full cold schedule, stratified
+training/held-out data, and official MNIST test metrics at final checkpoints.
+The last reported state had these jobs running; check `sacct` for current
+completion before plotting.
 
-The first two extend the image-classification comparison. WikiText changes
-both the data modality and task. The binary synthetic experiment is intended
-to isolate the training dynamics in a simpler setting. The two ResNet-18
-runners are prepared but have not been submitted. Submit one seed per job from
-the repository root after the current Gaussian-clone jobs finish:
+An earlier five-seed MNIST batch completed, but its per-epoch evaluation
+loader used the full training set rather than the reserved held-out indices.
+Its training curves are valid; its plotted evaluation curves are not
+generalization metrics. The final official test metrics were saved and still
+need a numerical summary.
+
+The WikiText-2 decoder experiment is implemented. The legacy S3 download
+returned 403, so the downloader now uses a pinned Salesforce Hugging Face
+Parquet revision. Izar confirmed the HF file URL redirects successfully to a
+200 response. The downloader requires `pyarrow`; the pilot must be resubmitted
+and completed before the text-model results can be analyzed. The latest
+user-shared queue snapshot shows corrected WikiText pilot `3273973` pending
+for Priority.
+
+In that same queue snapshot, corrected MNIST jobs `3273325`–`3273329` were
+running, and the 15 new natural-image CIFAR class-pair jobs `3273976`–`3273990`
+were pending for Priority. These are snapshot states, not live scheduler
+queries.
+
+The controlled binary synthetic teacher/student experiment remains a later
+study. It is distinct from the CIFAR class-Gaussian clone. The two-class
+full-covariance CIFAR Gaussian generator preparation job completed, but no
+training results for that experiment have been confirmed.
+
+## Simple models on two CIFAR-10 classes
+
+Two standalone experiments are implemented for airplane versus automobile
+(class IDs 0 and 1): a linear two-logit perceptron and a three-layer MLP
+(512/256 ReLU hidden units). Each seed uses the same stratified fit/held-out
+split for both models. Warm training runs 350 epochs on half the fit data and
+then 350 on all fit data; cold training runs 350 epochs on all fit data. The
+warm arm therefore sees twice the training epochs/examples, which should be
+made explicit when interpreting the comparison. Five seeds per model are
+ready to submit using the Slurm scripts below; no jobs have been submitted.
 
 ```bash
-SEED=0 sbatch warm_start/run_resnet18_cifar2_izar.sh
-SEED=0 sbatch warm_start/run_resnet18_mnist_izar.sh
+for seed in 0 1 2 3 4; do
+  SEED="$seed" sbatch warm_start/run_cifar2_perceptron_izar.sh
+  SEED="$seed" sbatch warm_start/run_cifar2_three_layer_mlp_izar.sh
+done
 ```
 
-Repeat for seeds 1–4 by changing `SEED`. Outputs are isolated by task and seed
-under `warm_start/outputs/resnet18_cifar2/` and
-`warm_start/outputs/resnet18_mnist/`. Each seed writes per-epoch `curves.csv`,
-`run_config.json`, final checkpoints, and `summary_by_seed.csv`. The shared
-runner is `run_resnet18_crossdomain.py`; its CIFAR-2 default pair is airplane
-versus automobile (CIFAR-10 class IDs 0 and 1). MNIST is padded to 32×32 and
-replicated to three channels so the ResNet input stem stays unchanged.
+Outputs are separated under `warm_start/outputs/cifar2_perceptron/` and
+`warm_start/outputs/cifar2_three_layer_mlp/`, each by class pair and seed.
 
 ## ELR re-warming continuations
 
@@ -392,6 +417,10 @@ python warm_start/plot_cifar2_full_gaussian.py --seeds 0 1 2 3 4
 Generator artifacts are under
 `warm_start/outputs/cifar2_full_gaussian/data/`. Per-seed curves, checkpoints,
 and final secondary test metrics are under `seed_XX/`; aggregate artifacts are
-under `multiseed/`. The plot shifts cold training right by 350 epochs to line
+under `multiseed/`. Preparation job `3272088` completed successfully and the
+generator artifacts are present on Izar. No full-covariance model-training
+jobs or per-seed outputs were found in the latest investigation; the
+`ws-r18-cifar2` jobs in the queue are the separate natural-image class-pair
+study. The plot shifts cold training right by 350 epochs to line
 up its full-data phase with the warm arm's full-data phase. This is a visual
 alignment; cold still receives 700 full-data epochs.
