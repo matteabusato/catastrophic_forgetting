@@ -595,7 +595,7 @@ states below are user-reported; this workspace cannot query Izar live.
 4. Once the corrected MNIST and new CIFAR-2 pair jobs finish, plot and compare
    their reserved held-out curves and official-test endpoints.
 
-### Planned simple models on CIFAR-2 — implemented, not submitted
+### Simple models on CIFAR-2 — airplane/automobile completed; cat/dog planned
 
 Two standalone runners are prepared for the airplane/automobile pair (class
 IDs 0/1): a linear two-logit perceptron over flattened CIFAR pixels, and a
@@ -612,6 +612,30 @@ epochs on the whole fit split. The cold arm starts from scratch and trains
 cross-entropy, no weight decay, and no augmentation. This is the requested
 schedule, but it gives warm twice as many epochs and examples processed as
 cold; comparisons should report that budget difference alongside held-out
-metrics. Submit five seeds per architecture (10 jobs total). Each job writes
-curves, config, checkpoints, and summary under its architecture/pair/seed
-directory. No jobs have been submitted yet.
+metrics. The airplane/automobile five-seed runs completed successfully in
+jobs `3274007`–`3274016`; outputs are under each architecture's
+`airplane_automobile/seed_XX/` directory.
+
+The current plots suggest that cat/dog has a noticeably larger train-to-held-
+out accuracy gap than automobile/truck or airplane/frog. The next goal is to
+inspect and compare the data distributions for these class pairs to understand
+which properties might explain the difference. This is exploratory and should
+not be treated as a causal explanation by itself.
+
+Also run the perceptron and three-layer MLP on cat/dog (CIFAR class IDs 3 and
+5), using the same split and schedule as the completed airplane/automobile
+runs: warm for 350 epochs on half the fit split, then 350 on all of it; cold
+for 350 epochs on all fit data. Use five seeds per model. The existing Slurm
+wrappers accept `CLASS_A=3`, `CLASS_B=5`, and `PAIR_NAME=cat_dog`; outputs will
+be written under each model's `cat_dog/seed_XX/` directory. These cat/dog
+simple-model jobs have not yet been submitted.
+
+### Newly reported experiment completions — plotting pending
+
+On 2026-12-03, the user reported that the full-covariance CIFAR-2 Gaussian
+training, WikiText-2 decoder run, and corrected five-seed ResNet-18 MNIST
+batch (`3273325`–`3273329`) have finished. The local workspace does not contain
+their run outputs, and Izar was not reachable from this environment, so seed
+completeness and metrics have not yet been verified here. The full-covariance
+and MNIST plotters already exist. A standalone WikiText-2 plotter is now
+available as `plot_wikitext2.py`; run it after identifying the output root.

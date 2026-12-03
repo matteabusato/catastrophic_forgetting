@@ -120,15 +120,42 @@ need a numerical summary.
 The WikiText-2 decoder experiment is implemented. The legacy S3 download
 returned 403, so the downloader now uses a pinned Salesforce Hugging Face
 Parquet revision. Izar confirmed the HF file URL redirects successfully to a
-200 response. The downloader requires `pyarrow`; the pilot must be resubmitted
-and completed before the text-model results can be analyzed. The latest
-user-shared queue snapshot shows corrected WikiText pilot `3273973` pending
-for Priority.
+200 response. The downloader requires `pyarrow`. The user has since reported
+that the WikiText run completed; its output directory and curves still need
+to be inventoried and plotted.
 
-In that same queue snapshot, corrected MNIST jobs `3273325`–`3273329` were
+In that earlier queue snapshot, corrected MNIST jobs `3273325`–`3273329` were
 running, and the 15 new natural-image CIFAR class-pair jobs `3273976`–`3273990`
-were pending for Priority. These are snapshot states, not live scheduler
-queries.
+were pending for Priority. The user has since reported that the corrected
+MNIST batch completed. These are historical scheduler states, not live
+queries. The user has also reported that full-covariance Gaussian model
+training completed; its outputs still need to be checked and plotted.
+
+### Plotting the newly completed experiments
+
+On Izar, locate the WikiText output root, then run the existing full-Gaussian
+and corrected-MNIST plotters plus the WikiText plotter:
+
+```bash
+find warm_start/outputs -type f \( -name curves.csv -o -name summary.json \) \
+  | grep -E 'cifar2_full_gaussian|wikitext|resnet18_mnist_fixed'
+
+python warm_start/plot_cifar2_full_gaussian.py \
+  --input-dir warm_start/outputs/cifar2_full_gaussian \
+  --seeds 0 1 2 3 4
+
+python warm_start/plot_resnet18_crossdomain.py \
+  --task mnist --evaluation-kind heldout --seeds 0 1 2 3 4 \
+  --input-dir warm_start/outputs/resnet18_mnist_fixed
+
+# Replace this path with the WikiText run root found above; it should contain seed_XX/.
+python warm_start/plot_wikitext2.py --input-dir warm_start/outputs/wikitext2
+```
+
+The WikiText plotter aligns the cold curve at the warm half-data transition,
+plots validation cross-entropy/perplexity/token accuracy, and writes final
+validation/train/test summaries by seed. It discovers completed seed
+directories automatically unless `--seeds` is supplied.
 
 The controlled binary synthetic teacher/student experiment remains a later
 study. It is distinct from the CIFAR class-Gaussian clone. The two-class
@@ -137,24 +164,32 @@ training results for that experiment have been confirmed.
 
 ## Simple models on two CIFAR-10 classes
 
-Two standalone experiments are implemented for airplane versus automobile
-(class IDs 0 and 1): a linear two-logit perceptron and a three-layer MLP
-(512/256 ReLU hidden units). Each seed uses the same stratified fit/held-out
-split for both models. Warm training runs 350 epochs on half the fit data and
-then 350 on all fit data; cold training runs 350 epochs on all fit data. The
-warm arm therefore sees twice the training epochs/examples, which should be
-made explicit when interpreting the comparison. Five seeds per model are
-ready to submit using the Slurm scripts below; no jobs have been submitted.
-
-```bash
-for seed in 0 1 2 3 4; do
-  SEED="$seed" sbatch warm_start/run_cifar2_perceptron_izar.sh
-  SEED="$seed" sbatch warm_start/run_cifar2_three_layer_mlp_izar.sh
-done
-```
+Two standalone experiments are implemented for two CIFAR-10 classes: a linear
+two-logit perceptron and a three-layer MLP (512/256 ReLU hidden units). The
+first five-seed run used airplane versus automobile (class IDs 0 and 1) and
+completed successfully in jobs `3274007`–`3274016`. Each seed uses the same
+stratified fit/held-out split for both models. Warm training runs 350 epochs
+on half the fit data and then 350 on all fit data; cold training runs 350
+epochs on all fit data. The warm arm therefore sees twice the training
+epochs/examples, which should be made explicit when interpreting the results.
 
 Outputs are separated under `warm_start/outputs/cifar2_perceptron/` and
 `warm_start/outputs/cifar2_three_layer_mlp/`, each by class pair and seed.
+
+Next, inspect the distributions of cat/dog, automobile/truck, and
+airplane/frog CIFAR images to look for properties associated with the
+pair-specific generalization gaps. Also run both simple models on cat/dog
+(class IDs 3 and 5), with five seeds and the same training protocol. These
+jobs have not yet been submitted:
+
+```bash
+for seed in 0 1 2 3 4; do
+  SEED="$seed" CLASS_A=3 CLASS_B=5 PAIR_NAME=cat_dog \
+    sbatch warm_start/run_cifar2_perceptron_izar.sh
+  SEED="$seed" CLASS_A=3 CLASS_B=5 PAIR_NAME=cat_dog \
+    sbatch warm_start/run_cifar2_three_layer_mlp_izar.sh
+done
+```
 
 ## ELR re-warming continuations
 
