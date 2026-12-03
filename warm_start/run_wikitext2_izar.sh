@@ -23,12 +23,16 @@ source "$VENV/bin/activate"
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 SEED="${SEED:-0}"
-SEED_DIR="$(printf 'seed_%02d' "$SEED")"
-OUTPUT_DIR="${OUTPUT_DIR:-warm_start/outputs/wikitext2/$SEED_DIR}"
+OUTPUT_DIR="${OUTPUT_DIR:-warm_start/outputs/wikitext2}"
+HALF_UPDATE_ARGS=()
+if [[ -n "${HALF_DATA_UPDATES:-}" ]]; then
+    HALF_UPDATE_ARGS=(--half-data-updates "$HALF_DATA_UPDATES")
+fi
 
 python -u warm_start/run_wikitext2_warm_cold.py \
     --seed "$SEED" \
     --data-root "${WIKITEXT2_ROOT:-$PWD/warm_start/data/wikitext2}" \
     --output-dir "$OUTPUT_DIR" \
     --total-updates "${TOTAL_UPDATES:-6000}" \
-    --eval-every "${EVAL_EVERY:-250}"
+    --eval-every "${EVAL_EVERY:-250}" \
+    "${HALF_UPDATE_ARGS[@]}"

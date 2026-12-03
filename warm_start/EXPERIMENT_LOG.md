@@ -636,6 +636,45 @@ On 2026-12-03, the user reported that the full-covariance CIFAR-2 Gaussian
 training, WikiText-2 decoder run, and corrected five-seed ResNet-18 MNIST
 batch (`3273325`–`3273329`) have finished. The local workspace does not contain
 their run outputs, and Izar was not reachable from this environment, so seed
-completeness and metrics have not yet been verified here. The full-covariance
-and MNIST plotters already exist. A standalone WikiText-2 plotter is now
-available as `plot_wikitext2.py`; run it after identifying the output root.
+completeness and metrics have not yet been verified here. The user shared the
+full-covariance plot: airplane/automobile accuracy saturates near 1.0 on both
+training and synthetic held-out data, with no visible accuracy generalization
+gap. The user reports a similar saturation/no-gap result for corrected MNIST.
+The full-covariance and MNIST plotters already exist. A standalone WikiText-2
+plotter is available as `plot_wikitext2.py`.
+
+The WikiText curves are at
+`outputs/wikitext2_pilot_hf/seed_00/seed_00/curves.csv`. The extra nested
+`seed_00` occurs because the Slurm `OUTPUT_DIR` already ended in `seed_00`
+and the runner appends its own seed directory. To plot this run, pass
+`outputs/wikitext2_pilot_hf/seed_00` as `--input-dir`, and use a separate
+`--output-dir` for the generated figure.
+
+The pilot plot is too sparsely sampled because it used `EVAL_EVERY=250` with
+only 600 total updates: regular evaluations occurred at updates 250, 500, and
+600, plus the warm phase boundary at update 200. The warm split was
+`200 half-data + 400 full-data` because the runner defaulted to one third of
+the budget for half-data. The cold arm received 600 full-data updates; its
+plot is shifted by 200 updates to align its full-data phase, which makes its
+visible x range extend to 800. This alignment is only for visualization.
+
+For the next WikiText run, use 800 total updates, with 400 warm half-data
+updates followed by 400 warm full-data updates; cold gets 800 full-data
+updates. Evaluate every 50 updates to make the curves readable. The runner
+now accepts `--half-data-updates`, and the Izar wrapper accepts
+`HALF_DATA_UPDATES`. Set `OUTPUT_DIR` to a run root, not to a `seed_XX`
+directory; the runner appends the seed directory itself. This avoids another
+unintended nested `seed_00`.
+
+### Planned CIFAR-2 full-covariance Gaussian run: cat versus dog
+
+The airplane/automobile full-covariance run saturates accuracy and does not
+show a visible generalization gap. Next, run the same experiment with cat and
+dog (CIFAR-10 class IDs 3 and 5) to test whether the pair associated with a
+larger gap in the natural-image ResNet runs behaves differently under a
+Gaussian approximation. Estimate each class's mean and full covariance using
+only its CIFAR-10 training images, generate fixed synthetic train and held-out
+sets, then run the existing ResNet-18 warm/cold schedule and evaluate the real
+two-class test split secondarily. The current Gaussian preparation/training
+scripts hardcode classes 0/1, so they must be parameterized for 3/5 before
+submitting this run. Keep the same five-seed protocol for comparison.

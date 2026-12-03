@@ -121,15 +121,23 @@ The WikiText-2 decoder experiment is implemented. The legacy S3 download
 returned 403, so the downloader now uses a pinned Salesforce Hugging Face
 Parquet revision. Izar confirmed the HF file URL redirects successfully to a
 200 response. The downloader requires `pyarrow`. The user has since reported
-that the WikiText run completed; its output directory and curves still need
-to be inventoried and plotted.
+that the WikiText run completed and identified its curves under
+`outputs/wikitext2_pilot_hf/seed_00/seed_00/`; the plot remains to be generated.
+The pilot used 600 updates and evaluated every 250 updates, so the plotted
+curves have very few points. Its warm schedule was 200 updates on half the
+training windows followed by 400 on all windows; the cold arm had 600 full-data
+updates. For the next run, use 800 total updates with a 400/400 warm split,
+800 cold full-data updates, and validation every 50 updates. The runner now
+accepts `HALF_DATA_UPDATES` through the Slurm wrapper. Set `OUTPUT_DIR` to the
+run root; the runner appends `seed_XX` automatically.
 
 In that earlier queue snapshot, corrected MNIST jobs `3273325`–`3273329` were
 running, and the 15 new natural-image CIFAR class-pair jobs `3273976`–`3273990`
 were pending for Priority. The user has since reported that the corrected
 MNIST batch completed. These are historical scheduler states, not live
-queries. The user has also reported that full-covariance Gaussian model
-training completed; its outputs still need to be checked and plotted.
+queries. The user has also shared the full-covariance Gaussian plot, which
+shows saturated training and synthetic held-out accuracy with no visible
+accuracy gap; corrected MNIST is reported to behave similarly.
 
 ### Plotting the newly completed experiments
 
@@ -148,14 +156,25 @@ python warm_start/plot_resnet18_crossdomain.py \
   --task mnist --evaluation-kind heldout --seeds 0 1 2 3 4 \
   --input-dir warm_start/outputs/resnet18_mnist_fixed
 
-# Replace this path with the WikiText run root found above; it should contain seed_XX/.
-python warm_start/plot_wikitext2.py --input-dir warm_start/outputs/wikitext2
+# The runner wrote one extra seed_00 level because OUTPUT_DIR already ended in seed_00.
+python warm_start/plot_wikitext2.py \
+  --input-dir warm_start/outputs/wikitext2_pilot_hf/seed_00 \
+  --seeds 0 \
+  --output-dir warm_start/outputs/wikitext2_pilot_hf/multiseed_plot
 ```
 
 The WikiText plotter aligns the cold curve at the warm half-data transition,
 plots validation cross-entropy/perplexity/token accuracy, and writes final
 validation/train/test summaries by seed. It discovers completed seed
 directories automatically unless `--seeds` is supplied.
+
+The airplane/automobile full-covariance Gaussian run saturates accuracy and
+shows no visible accuracy generalization gap, as does corrected MNIST. The
+next planned Gaussian experiment is cat versus dog (CIFAR-10 IDs 3 and 5),
+using training-split-only empirical means and full covariances, fixed
+synthetic train/held-out sets, and the same five-seed ResNet-18 warm/cold
+schedule. The Gaussian scripts currently hardcode airplane/automobile and
+need class-ID parameters before this experiment can be submitted.
 
 The controlled binary synthetic teacher/student experiment remains a later
 study. It is distinct from the CIFAR class-Gaussian clone. The two-class

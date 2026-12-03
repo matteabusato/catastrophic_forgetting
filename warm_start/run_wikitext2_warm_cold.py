@@ -66,6 +66,10 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--total-updates", type=int, default=DEFAULT_UPDATES)
+    parser.add_argument(
+        "--half-data-updates", type=int, default=None,
+        help="Warm half-data updates; defaults to one third of total-updates.",
+    )
     parser.add_argument("--eval-every", type=int, default=DEFAULT_EVAL_EVERY)
     parser.add_argument("--sequence-length", type=int, default=DEFAULT_SEQUENCE_LENGTH)
     parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE)
@@ -369,9 +373,15 @@ def main() -> None:
     args = parse_args()
     if args.total_updates < 3 or args.eval_every < 1:
         raise ValueError("total-updates must be >= 3 and eval-every must be >= 1")
+    half_updates = (
+        args.half_data_updates
+        if args.half_data_updates is not None
+        else args.total_updates // 3
+    )
+    if not 1 <= half_updates < args.total_updates:
+        raise ValueError("half-data-updates must be between 1 and total-updates - 1")
     if args.batch_size < 1 or args.sequence_length < 2:
         raise ValueError("batch-size must be positive and sequence-length must be >= 2")
-    half_updates = args.total_updates // 3
     full_updates = args.total_updates - half_updates
     script_dir = Path(__file__).resolve().parent
     output_root = args.output_dir or script_dir / "outputs" / "wikitext2"
@@ -446,12 +456,17 @@ def main() -> None:
             "half_data_updates": half_updates,
             "full_data_updates": full_updates,
             "optimizer_state_reset_at_transition": True,
-            "budget_split_rationale": "one-third of updates on half the windows and two-thirds on all windows approximates equal pass counts over the two dataset sizes",
+            "budget_split_rationale": (
+                "user-specified update split"
+                if args.half_data_updates is not None
+                else "one-third of updates on half the windows and two-thirds on all windows approximates equal pass counts over the two dataset sizes"
+            ),
         },
         "cold_schedule": {"full_data_updates": args.total_updates},
-        "update_budget_matching": "both arms process the same number of fixed-length token batches; warm stage split reflects the relative update counts of equal pass counts over half and full data",
+        "update_budget_matching": "both arms process the same number of fixed-length token batches; warm training is split between half-data and full-data stages",
         "total_updates": args.total_updates,
         "tokens_per_update": args.batch_size * args.sequence_length,
+        "eval_every_updates": args.eval_every,
         "evaluation": "validation every eval interval and at phase boundaries; test once after both final checkpoints",
         "seed": args.seed,
         "fixed_half_split_seed": HALF_SPLIT_SEED,
