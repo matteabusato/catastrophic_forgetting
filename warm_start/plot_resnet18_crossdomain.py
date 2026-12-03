@@ -154,7 +154,7 @@ def main() -> None:
         ax.set_ylabel(ylabel)
         ax.set_xlim(0, 700)
         if "accuracy" in metric:
-            ax.set_ylim(0.0, 1.0)
+            ax.set_ylim(-0.02, 1.02)
         ax.grid(alpha=0.25)
         ax.legend()
 
