@@ -645,6 +645,14 @@ plot command is `python warm_start/plot_cifar2_simple_models.py --pair
 cat_dog --seeds 0 1 2 3 4`; the figure and summaries go under
 `warm_start/outputs/cifar2_simple_models/cat_dog/multiseed/`.
 
+The user wants to test the same simple architectures on additional class pairs
+to see whether any pair consistently produces a pronounced generalization
+gap. Start with the already studied ResNet control pairs automobile/truck
+(IDs 1/9) and airplane/frog (IDs 0/6), using the same five seeds and
+warm/cold schedule. If the pair effect persists, consider screening all 45
+unordered class pairs with fewer seeds, then confirm promising pairs with
+five seeds. Treat the full grid as exploratory and report seed variability.
+
 ### Newly reported experiment completions — plotting pending
 
 On 2026-12-03, the user reported that the full-covariance CIFAR-2 Gaussian

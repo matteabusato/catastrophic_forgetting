@@ -101,6 +101,17 @@ def main() -> None:
             })
     write_csv(output_dir / "summary_across_seeds.csv", across_seed_rows)
 
+    title = "CIFAR-2 full empirical Gaussian: ResNet-18"
+    config_path = args.input_dir / "data" / "generator_config.json"
+    if config_path.is_file():
+        config = json.loads(config_path.read_text())
+        class_names = config.get("class_names")
+        if isinstance(class_names, list) and len(class_names) == 2:
+            title = (
+                f"CIFAR-2 full empirical Gaussian ({class_names[0]} vs {class_names[1]}): "
+                "ResNet-18"
+            )
+
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9), sharex=False, constrained_layout=True)
@@ -127,7 +138,7 @@ def main() -> None:
             ax.set_ylim(-0.02, 1.02)
         ax.grid(alpha=0.25)
         ax.legend()
-    fig.suptitle("CIFAR-2 full empirical Gaussian: ResNet-18")
+    fig.suptitle(title)
     plot_path = output_dir / "multiseed_metrics.png"
     fig.savefig(plot_path, dpi=180)
     plt.close(fig)

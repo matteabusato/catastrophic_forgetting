@@ -173,8 +173,9 @@ shows no visible accuracy generalization gap, as does corrected MNIST. The
 next planned Gaussian experiment is cat versus dog (CIFAR-10 IDs 3 and 5),
 using training-split-only empirical means and full covariances, fixed
 synthetic train/held-out sets, and the same five-seed ResNet-18 warm/cold
-schedule. The Gaussian scripts currently hardcode airplane/automobile and
-need class-ID parameters before this experiment can be submitted.
+schedule. The Gaussian generator and trainer support that pair and write to
+the separate `outputs/cifar2_cat_dog_full_gaussian/` directory. The plotter
+reads class names from `data/generator_config.json` for the figure title.
 
 The controlled binary synthetic teacher/student experiment remains a later
 study. It is distinct from the CIFAR class-Gaussian clone. The two-class
@@ -194,6 +195,10 @@ epochs/examples, which should be made explicit when interpreting the results.
 
 Outputs are separated under `warm_start/outputs/cifar2_perceptron/` and
 `warm_start/outputs/cifar2_three_layer_mlp/`, each by class pair and seed.
+The cat/dog results motivate testing the same simple architectures on other
+pairs. Start with the already studied automobile/truck and airplane/frog
+controls, then consider a 45-pair screen with fewer seeds if a pair-dependent
+effect persists; confirm promising pairs with five seeds.
 To plot the completed cat/dog runs across five seeds on Izar:
 
 ```bash
