@@ -195,9 +195,51 @@ epochs/examples, which should be made explicit when interpreting the results.
 Outputs are separated under `warm_start/outputs/cifar2_perceptron/` and
 `warm_start/outputs/cifar2_three_layer_mlp/`, each by class pair and seed.
 
-Next, inspect the distributions of cat/dog, automobile/truck, and
-airplane/frog CIFAR images to look for properties associated with the
-pair-specific generalization gaps. Also run both simple models on cat/dog
+Next, inspect the distributions of cat/dog, automobile/truck, airplane/frog,
+and airplane/automobile CIFAR images to look for properties associated with
+the pair-specific generalization gaps. The CPU-only analysis script uses the
+same stratified 2/3 fit and 1/3 held-out split as the ResNet runs, and computes
+per-pixel means and variances from fit images only. It reports split
+representativeness separately and never opens CIFAR-10's official test split.
+Run it locally with live progress messages:
+
+```bash
+cd "/Users/matteabusato/Desktop/SPOC Lab/CatastrophicForgetting/catastrophic_forgetting"
+mkdir -p warm_start/outputs/cifar_pair_distributions
+set -o pipefail
+python -u warm_start/analyze_cifar_pair_distributions.py \
+  --data-root warm_start/data \
+  --seeds 0 1 2 3 4 \
+  2>&1 | tee warm_start/outputs/cifar_pair_distributions/run.log
+```
+
+It writes class and pair CSV summaries plus mean/pixel-standard-deviation and
+pair-separation figures under `warm_start/outputs/cifar_pair_distributions/`.
+It requires only NumPy and Matplotlib, downloads CIFAR-10 if not already cached,
+and prints timestamped download and analysis progress.
+
+To inspect the learned representations, `analyze_cifar_pair_features.py`
+loads the original ResNet warm/cold final checkpoints for all four pairs and
+seeds. It extracts 128-dimensional penultimate features for up to 500 images
+per class in each split. Each PCA basis is fit on fit-split features only; the
+held-out points are projected into that basis. The CSVs include centroid
+separation, within-class spread, a nearest-fit-centroid held-out score, and
+the checkpoint classifier's fit/held-out accuracy. Run one GPU analysis job
+on Izar after the checkpoint files are present:
+
+```bash
+cd /home/busato/catastrophic_forgetting
+git pull --rebase origin main
+sbatch warm_start/analyze_cifar_pair_features_izar.sh
+```
+
+The figure is written per seed to
+`warm_start/outputs/cifar_pair_feature_space/feature_pca_seed_XX.png`; the
+seed-level and aggregate metric tables are saved alongside them. The earlier
+airplane/automobile checkpoints are read from `resnet18_cifar2_fixed/`;
+follow-up pair checkpoints are read from `resnet18_cifar2_<pair>/`.
+
+Also run both simple models on cat/dog
 (class IDs 3 and 5), with five seeds and the same training protocol. These
 jobs have not yet been submitted:
 

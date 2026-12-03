@@ -617,10 +617,23 @@ jobs `3274007`–`3274016`; outputs are under each architecture's
 `airplane_automobile/seed_XX/` directory.
 
 The current plots suggest that cat/dog has a noticeably larger train-to-held-
-out accuracy gap than automobile/truck or airplane/frog. The next goal is to
-inspect and compare the data distributions for these class pairs to understand
-which properties might explain the difference. This is exploratory and should
-not be treated as a causal explanation by itself.
+out accuracy gap than automobile/truck or airplane/frog. A CPU-only local
+analysis script is now prepared for cat/dog, automobile/truck, airplane/frog,
+and the earlier airplane/automobile pair. It uses the same seeded,
+stratified 2/3 fit and 1/3 held-out split as the ResNet runs; it computes
+per-pixel means and variances from fit images only, compares fit-to-held-out
+representativeness, and excludes CIFAR-10's official test split. It writes CSV
+summaries and figures with live timestamped progress logs. This is exploratory
+and should not be treated as a causal explanation by itself.
+
+The follow-up feature-space analysis is implemented in
+`analyze_cifar_pair_features.py` with Izar entrypoint
+`analyze_cifar_pair_features_izar.sh`. It reads final warm/cold ResNet
+checkpoints for all four pairs and seeds, extracts a seeded sample of
+penultimate features from fit and held-out images, fits each PCA projection
+only on fit features, and reports centroid/spread and held-out nearest-fit-
+centroid metrics. It does not use the official CIFAR-10 test split. Submit
+after all original CIFAR pair checkpoints are present on Izar.
 
 The cat/dog perceptron and MLP runs are ready using the existing class-pair
 arguments in both runners and Slurm wrappers. Submit five seeds per model with
