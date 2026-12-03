@@ -188,7 +188,7 @@ def main() -> None:
     # Keep accuracy panels on the full possible range. Bound the training loss
     # panel to 0–1, while leaving held-out loss on its full range.
     for axis in (axes[0, 0], axes[0, 1]):
-        axis.set_ylim(-0.02, 1.02)
+        axis.set_ylim(0.0, 1.0)
     loss_upper = max(
         float(row.get(f"{metric}_mean", 0.0))
         + float(row.get(f"{metric}_std", 0.0))

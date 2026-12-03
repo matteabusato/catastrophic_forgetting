@@ -139,7 +139,7 @@ def main() -> None:
     axes[1, 0].set_ylabel("Cross-entropy")
     axes[1, 1].set_ylabel("Cross-entropy")
     for axis in (axes[0, 0], axes[0, 1]):
-        axis.set_ylim(-0.02, 1.02)
+        axis.set_ylim(0.0, 1.0)
     loss_upper = max(
         float(row[metric])
         for row in rows

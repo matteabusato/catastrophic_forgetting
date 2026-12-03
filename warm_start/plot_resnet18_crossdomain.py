@@ -153,6 +153,8 @@ def main() -> None:
         ax.set_xlabel("Epochs")
         ax.set_ylabel(ylabel)
         ax.set_xlim(0, 700)
+        if "accuracy" in metric:
+            ax.set_ylim(0.0, 1.0)
         ax.grid(alpha=0.25)
         ax.legend()
 

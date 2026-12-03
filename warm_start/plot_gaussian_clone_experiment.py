@@ -111,7 +111,7 @@ def main() -> None:
         axis.grid(alpha=0.25)
         axis.legend(fontsize=8)
         if metric.endswith("accuracy"):
-            axis.set_ylim(-0.02, 1.02)
+            axis.set_ylim(0.0, 1.0)
 
     summary_fields = (
         "train_loss", "train_accuracy", "synthetic_heldout_loss",

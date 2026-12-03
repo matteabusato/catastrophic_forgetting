@@ -53,8 +53,8 @@ def main() -> None:
         raise ValueError("Seed-0 baseline and LR-schedule CSVs are incomplete")
 
     panels = (
-        ("train_accuracy", "Train accuracy", (0.4, 1.02)),
-        ("heldout_accuracy", "Test accuracy", (0.42, 0.81)),
+        ("train_accuracy", "Train accuracy", (0.0, 1.0)),
+        ("heldout_accuracy", "Test accuracy", (0.0, 1.0)),
     )
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.5), sharex=True, constrained_layout=True)
     colors = {
