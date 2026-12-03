@@ -645,13 +645,19 @@ plot command is `python warm_start/plot_cifar2_simple_models.py --pair
 cat_dog --seeds 0 1 2 3 4`; the figure and summaries go under
 `warm_start/outputs/cifar2_simple_models/cat_dog/multiseed/`.
 
-The user wants to test the same simple architectures on additional class pairs
-to see whether any pair consistently produces a pronounced generalization
-gap. Start with the already studied ResNet control pairs automobile/truck
-(IDs 1/9) and airplane/frog (IDs 0/6), using the same five seeds and
-warm/cold schedule. If the pair effect persists, consider screening all 45
-unordered class pairs with fewer seeds, then confirm promising pairs with
-five seeds. Treat the full grid as exploratory and report seed variability.
+The user wants to test the same simple architectures on class pairs that have
+not been used in the previous experiments, to find whether any pair produces
+a pronounced generalization gap. Previously tested pairs are airplane/
+automobile (IDs 0/1), cat/dog (3/5), automobile/truck (1/9), and airplane/
+frog (0/6); exclude these from the new-pair search. This leaves 41 of the 45
+unordered CIFAR-10 pairs. The first screen is implemented in
+`run_cifar2_unseen_pair_screen_izar.sh`: one seed per model/pair, with both
+architectures run sequentially inside each allocation. It distributes all 41
+pairs across 20 Slurm array tasks (task 0 has three pairs; the other tasks
+have two), with at most five concurrent tasks. This is 82 model runs in 20
+Slurm jobs. `plot_cifar2_simple_pair_screen.py` writes a cross-pair figure and
+summary CSV after the screen; promising pairs should then be confirmed with
+five seeds. Treat the screen as exploratory and report seed variability.
 
 ### Newly reported experiment completions — plotting pending
 

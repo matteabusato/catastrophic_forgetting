@@ -195,10 +195,34 @@ epochs/examples, which should be made explicit when interpreting the results.
 
 Outputs are separated under `warm_start/outputs/cifar2_perceptron/` and
 `warm_start/outputs/cifar2_three_layer_mlp/`, each by class pair and seed.
-The cat/dog results motivate testing the same simple architectures on other
-pairs. Start with the already studied automobile/truck and airplane/frog
-controls, then consider a 45-pair screen with fewer seeds if a pair-dependent
-effect persists; confirm promising pairs with five seeds.
+The cat/dog results motivate testing the same simple architectures on
+previously untested pairs. Airplane/automobile, cat/dog, automobile/truck,
+and airplane/frog have already been studied; exclude them from the new-pair
+search. Of the 45 unordered CIFAR-10 pairs, 41 remain. The first screen uses
+seed 0 for both architectures on every unseen pair, distributed across 20
+Slurm array tasks. Each task runs two or three pairs and runs both models
+sequentially. Confirm promising pairs with five seeds.
+
+Submit the screen on Izar:
+
+```bash
+cd /home/busato/catastrophic_forgetting
+git pull --rebase origin main
+sbatch warm_start/run_cifar2_unseen_pair_screen_izar.sh
+```
+
+After the jobs finish, plot the cross-pair held-out accuracy and generalization
+gap screen:
+
+```bash
+source .venv/bin/activate
+python warm_start/plot_cifar2_simple_pair_screen.py --seeds 0
+```
+
+The array wrapper creates 20 tasks (at most five running concurrently), each
+with one GPU. The plotter writes `unseen_pair_screen.png` and
+`summary_across_unseen_pairs.csv` under
+`warm_start/outputs/cifar2_simple_models/unseen_pair_screen/`.
 To plot the completed cat/dog runs across five seeds on Izar:
 
 ```bash
