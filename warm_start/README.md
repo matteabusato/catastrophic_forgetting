@@ -115,7 +115,19 @@ An earlier five-seed MNIST batch completed, but its per-epoch evaluation
 loader used the full training set rather than the reserved held-out indices.
 Its training curves are valid; its plotted evaluation curves are not
 generalization metrics. The final official test metrics were saved and still
-need a numerical summary.
+need a numerical summary. Use the dedicated official-test endpoint plotter;
+it reads only the final official test metrics in each seed's `summary.json`:
+
+```bash
+source .venv/bin/activate
+python warm_start/plot_legacy_mnist_official_test.py \
+  --input-dir warm_start/outputs/resnet18_mnist \
+  --seeds 0 1 2 3 4
+```
+
+It writes paired seed points, mean ± standard deviation, per-seed metrics,
+and warm-minus-cold differences under
+`warm_start/outputs/resnet18_mnist/official_test_plot/`.
 
 The WikiText-2 decoder experiment is implemented. The legacy S3 download
 returned 403, so the downloader now uses a pinned Salesforce Hugging Face

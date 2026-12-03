@@ -550,7 +550,11 @@ states below are user-reported; this workspace cannot query Izar live.
   evaluation loader used the full MNIST training set, so those evaluation
   curves are not held-out results. The training curves are usable, and the
   final official MNIST test metrics were saved in the per-seed summaries; those
-  official-test values have not yet been compared across seeds and methods.
+  official-test values are now plotted by
+  `plot_legacy_mnist_official_test.py`, which deliberately uses only the
+  final official-test metrics and excludes the invalid per-epoch evaluation
+  curves. Run it with `--input-dir warm_start/outputs/resnet18_mnist
+  --seeds 0 1 2 3 4` on Izar.
 - **Architecture study:** the visual conclusion above has not been backed by
   paired per-seed difference estimates or confidence intervals.
 - **Long-run and Gaussian-clone studies:** plots were discussed, but exact
