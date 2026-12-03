@@ -635,13 +635,15 @@ only on fit features, and reports centroid/spread and held-out nearest-fit-
 centroid metrics. It does not use the official CIFAR-10 test split. Submit
 after all original CIFAR pair checkpoints are present on Izar.
 
-The cat/dog perceptron and MLP runs are ready using the existing class-pair
-arguments in both runners and Slurm wrappers. Submit five seeds per model with
-`CLASS_A=3`, `CLASS_B=5`, and `PAIR_NAME=cat_dog`; outputs go under each model's
-`cat_dog/seed_XX/` directory. Use distinct Slurm job names for easy tracking.
-These jobs have not yet been submitted. Once all ten runs finish, aggregate
-and plot them with `plot_cifar2_simple_models.py --pair cat_dog --seeds 0 1 2
-3 4`.
+The cat/dog perceptron and MLP runs use class IDs 3 and 5, five seeds per
+model, and the same warm/cold protocol. The ten jobs (`3274529`–`3274538`)
+have now finished, as reported by the user. Their outputs are under each
+model's `cat_dog/seed_XX/` directory. The plotter
+`plot_cifar2_simple_models.py` aggregates all five seeds and produces the
+training/held-out accuracy and cross-entropy plots, plus summary CSVs. The
+plot command is `python warm_start/plot_cifar2_simple_models.py --pair
+cat_dog --seeds 0 1 2 3 4`; the figure and summaries go under
+`warm_start/outputs/cifar2_simple_models/cat_dog/multiseed/`.
 
 ### Newly reported experiment completions — plotting pending
 

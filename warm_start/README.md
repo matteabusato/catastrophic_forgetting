@@ -194,6 +194,22 @@ epochs/examples, which should be made explicit when interpreting the results.
 
 Outputs are separated under `warm_start/outputs/cifar2_perceptron/` and
 `warm_start/outputs/cifar2_three_layer_mlp/`, each by class pair and seed.
+To plot the completed cat/dog runs across five seeds on Izar:
+
+```bash
+cd /home/busato/catastrophic_forgetting
+git pull --rebase origin main
+source .venv/bin/activate
+python warm_start/plot_cifar2_simple_models.py \
+  --pair cat_dog \
+  --seeds 0 1 2 3 4
+```
+
+The plotter writes training/held-out accuracy and cross-entropy curves with
+seed-level variability shading, plus per-seed and across-seed CSV summaries,
+under `warm_start/outputs/cifar2_simple_models/cat_dog/multiseed/`. Accuracy
+axes are fixed to 0–1, and the cold-start curves are shifted to align their
+350 epochs with the warm-start transition.
 
 Next, inspect the distributions of cat/dog, automobile/truck, airplane/frog,
 and airplane/automobile CIFAR images to look for properties associated with
@@ -239,9 +255,9 @@ seed-level and aggregate metric tables are saved alongside them. The earlier
 airplane/automobile checkpoints are read from `resnet18_cifar2_fixed/`;
 follow-up pair checkpoints are read from `resnet18_cifar2_<pair>/`.
 
-Also run both simple models on cat/dog
-(class IDs 3 and 5), with five seeds and the same training protocol. These
-jobs have not yet been submitted:
+The cat/dog simple-model runs use class IDs 3 and 5, with five seeds and the
+same training protocol. The jobs have been submitted; once all ten finish,
+the plotting command above aggregates them:
 
 ```bash
 for seed in 0 1 2 3 4; do
