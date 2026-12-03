@@ -595,7 +595,7 @@ states below are user-reported; this workspace cannot query Izar live.
 4. Once the corrected MNIST and new CIFAR-2 pair jobs finish, plot and compare
    their reserved held-out curves and official-test endpoints.
 
-### Simple models on CIFAR-2 — airplane/automobile completed; cat/dog planned
+### Simple models on CIFAR-2 — airplane/automobile completed; cat/dog configured
 
 Two standalone runners are prepared for the airplane/automobile pair (class
 IDs 0/1): a linear two-logit perceptron over flattened CIFAR pixels, and a
@@ -622,13 +622,13 @@ inspect and compare the data distributions for these class pairs to understand
 which properties might explain the difference. This is exploratory and should
 not be treated as a causal explanation by itself.
 
-Also run the perceptron and three-layer MLP on cat/dog (CIFAR class IDs 3 and
-5), using the same split and schedule as the completed airplane/automobile
-runs: warm for 350 epochs on half the fit split, then 350 on all of it; cold
-for 350 epochs on all fit data. Use five seeds per model. The existing Slurm
-wrappers accept `CLASS_A=3`, `CLASS_B=5`, and `PAIR_NAME=cat_dog`; outputs will
-be written under each model's `cat_dog/seed_XX/` directory. These cat/dog
-simple-model jobs have not yet been submitted.
+The cat/dog perceptron and MLP runs are ready using the existing class-pair
+arguments in both runners and Slurm wrappers. Submit five seeds per model with
+`CLASS_A=3`, `CLASS_B=5`, and `PAIR_NAME=cat_dog`; outputs go under each model's
+`cat_dog/seed_XX/` directory. Use distinct Slurm job names for easy tracking.
+These jobs have not yet been submitted. Once all ten runs finish, aggregate
+and plot them with `plot_cifar2_simple_models.py --pair cat_dog --seeds 0 1 2
+3 4`.
 
 ### Newly reported experiment completions — plotting pending
 
