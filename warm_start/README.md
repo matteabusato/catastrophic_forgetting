@@ -478,3 +478,54 @@ jobs or per-seed outputs were found in the latest investigation; the
 study. The plot shifts cold training right by 350 epochs to line
 up its full-data phase with the warm arm's full-data phase. This is a visual
 alignment; cold still receives 700 full-data epochs.
+
+### Cat versus dog full-covariance Gaussian follow-up
+
+The same generator and ResNet-18 runner now support CIFAR-10 cat (ID 3) and
+dog (ID 5). The generator fits each full empirical covariance using only the
+official training split and writes fixed synthetic train and held-out sets.
+The trainer uses that saved class order to remap the real CIFAR-10 test labels
+to model labels 0/1; test images are never used to fit the Gaussian. This run
+uses its own `outputs/cifar2_cat_dog_full_gaussian/` directory so it cannot
+overwrite the airplane/automobile artifacts.
+
+Push the scripts and documentation from the local repository:
+
+```bash
+cd "/Users/matteabusato/Desktop/SPOC Lab/CatastrophicForgetting/catastrophic_forgetting"
+git add warm_start/prepare_cifar2_full_gaussian.py \
+  warm_start/run_cifar2_full_gaussian_experiment.py \
+  warm_start/prepare_cifar2_full_gaussian_izar.sh \
+  warm_start/run_cifar2_full_gaussian_izar.sh \
+  warm_start/README.md warm_start/EXPERIMENT_LOG.md
+git commit -m "Add cat dog full-covariance CIFAR experiment"
+git push origin main
+```
+
+On Izar, pull and submit the one-time data preparation job:
+
+```bash
+cd /home/busato/catastrophic_forgetting
+git pull --rebase origin main
+sbatch warm_start/prepare_cifar2_full_gaussian_izar.sh
+```
+
+Check that preparation completed before submitting the five training seeds:
+
+```bash
+sacct -u busato -S today --format=JobID,JobName%24,State,Start,End,ExitCode \
+  | grep ws-c2-catdog-fit
+
+for seed in 0 1 2 3 4; do
+  SEED="$seed" sbatch warm_start/run_cifar2_full_gaussian_izar.sh
+done
+```
+
+After all five seeds complete, plot the cat/dog outputs explicitly:
+
+```bash
+source .venv/bin/activate
+python warm_start/plot_cifar2_full_gaussian.py \
+  --seeds 0 1 2 3 4 \
+  --input-dir warm_start/outputs/cifar2_cat_dog_full_gaussian
+```

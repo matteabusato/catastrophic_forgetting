@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fit full empirical CIFAR-10 Gaussian moments for airplane vs automobile.
+"""Fit full empirical CIFAR-10 Gaussian moments for a selected class pair.
 
 Moments are estimated once from the official CIFAR-10 training split only.
 The official test split is never used here. The saved full covariance matrices
@@ -20,8 +20,10 @@ import numpy as np
 from torchvision import datasets
 
 
-CLASS_IDS = (0, 1)  # airplane, automobile
-CLASS_NAMES = ("airplane", "automobile")
+ALL_CLASS_NAMES = (
+    "airplane", "automobile", "bird", "cat", "deer",
+    "dog", "frog", "horse", "ship", "truck",
+)
 IMAGE_SHAPE = (3, 32, 32)
 NUM_FEATURES = int(np.prod(IMAGE_SHAPE))
 PIXEL_MEAN = 0.5
@@ -45,6 +47,10 @@ def parse_args() -> argparse.Namespace:
         "--output-dir", type=Path,
         default=script_dir / "outputs" / "cifar2_full_gaussian" / "data",
     )
+    parser.add_argument(
+        "--class-ids", type=int, nargs=2, default=(0, 1), metavar=("A", "B"),
+        help="Two CIFAR-10 class IDs; default: 0 1 (airplane, automobile).",
+    )
     return parser.parse_args()
 
 
@@ -55,19 +61,19 @@ def normalized_flattened_images(images: np.ndarray) -> np.ndarray:
 
 
 def fit_full_empirical_gaussians(
-    images: np.ndarray, labels: np.ndarray
+    images: np.ndarray, labels: np.ndarray, class_ids: Tuple[int, int], class_names: Tuple[str, str]
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     flattened = normalized_flattened_images(images)
     means = np.empty((2, NUM_FEATURES), dtype=np.float64)
     covariances = np.empty((2, NUM_FEATURES, NUM_FEATURES), dtype=np.float64)
     counts = np.empty(2, dtype=np.int64)
 
-    for mixture_id, class_id in enumerate(CLASS_IDS):
+    for mixture_id, class_id in enumerate(class_ids):
         class_images = flattened[labels == class_id]
         counts[mixture_id] = len(class_images)
         if len(class_images) < NUM_FEATURES + 1:
             raise ValueError(
-                f"Class {CLASS_NAMES[mixture_id]} has {len(class_images)} images; "
+                f"Class {class_names[mixture_id]} has {len(class_images)} images; "
                 f"full-rank sample covariance in {NUM_FEATURES} dimensions needs "
                 f"at least {NUM_FEATURES + 1}."
             )
@@ -78,7 +84,7 @@ def fit_full_empirical_gaussians(
         means[mixture_id] = mean
         covariances[mixture_id] = covariance
         print(
-            f"fit_moments class={CLASS_NAMES[mixture_id]} n={len(class_images)} "
+            f"fit_moments class={class_names[mixture_id]} n={len(class_images)} "
             f"dimension={NUM_FEATURES} covariance=full_empirical",
             flush=True,
         )
@@ -146,6 +152,10 @@ def sample_mixture(
 
 def main() -> None:
     args = parse_args()
+    class_ids = tuple(args.class_ids)
+    if len(set(class_ids)) != 2 or any(value < 0 or value >= 10 for value in class_ids):
+        raise ValueError("--class-ids must be two distinct IDs from 0 through 9")
+    class_names = tuple(ALL_CLASS_NAMES[class_id] for class_id in class_ids)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     stats_path = args.output_dir / "generator_stats.npz"
     samples_path = args.output_dir / "synthetic_data.npz"
@@ -161,16 +171,16 @@ def main() -> None:
     )
     raw_images = np.asarray(trainset.data)
     raw_labels = np.asarray(trainset.targets, dtype=np.int64)
-    selected = np.isin(raw_labels, CLASS_IDS)
+    selected = np.isin(raw_labels, class_ids)
     class_images = raw_images[selected]
     class_labels = raw_labels[selected]
 
     means, covariances, class_counts = fit_full_empirical_gaussians(
-        class_images, class_labels
+        class_images, class_labels, class_ids, class_names
     )
     factors = []
     eigendiagnostics: Dict[str, Dict[str, object]] = {}
-    for mixture_id, class_name in enumerate(CLASS_NAMES):
+    for mixture_id, class_name in enumerate(class_names):
         factor, diagnostics = factor_covariance(
             covariances[mixture_id], class_name
         )
@@ -186,8 +196,8 @@ def main() -> None:
 
     np.savez_compressed(
         stats_path,
-        class_ids=np.asarray(CLASS_IDS, dtype=np.int64),
-        class_names=np.asarray(CLASS_NAMES),
+        class_ids=np.asarray(class_ids, dtype=np.int64),
+        class_names=np.asarray(class_names),
         class_counts=class_counts,
         means=means,
         covariances=covariances,
@@ -204,8 +214,8 @@ def main() -> None:
     )
     config = {
         "dataset_source": "official CIFAR-10 training split only; official test split excluded",
-        "class_ids": list(CLASS_IDS),
-        "class_names": list(CLASS_NAMES),
+        "class_ids": list(class_ids),
+        "class_names": list(class_names),
         "real_examples_per_class_used_for_moments": class_counts.tolist(),
         "feature_dimension": NUM_FEATURES,
         "covariance_estimator": "unbiased full empirical covariance X_centered.T @ X_centered / (n - 1)",

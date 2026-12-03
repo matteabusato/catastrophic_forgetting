@@ -36,6 +36,16 @@ COLD_EPOCHS = 700
 SPLIT_SEED = 72001
 
 
+class RemapCIFAR10Target:
+    """Map two original CIFAR-10 class IDs to the model's labels 0 and 1."""
+
+    def __init__(self, class_ids):
+        self.class_to_label = {int(class_id): label for label, class_id in enumerate(class_ids)}
+
+    def __call__(self, target):
+        return self.class_to_label[int(target)]
+
+
 def parse_args() -> argparse.Namespace:
     here = Path(__file__).resolve().parent
     parser = argparse.ArgumentParser(description=__doc__)
@@ -157,6 +167,11 @@ def main() -> None:
         train_labels = torch.from_numpy(data["train_labels"].astype(np.int64))
         held_images = torch.from_numpy(data["synthetic_heldout_images"].astype(np.float32))
         held_labels = torch.from_numpy(data["synthetic_heldout_labels"].astype(np.int64))
+    with np.load(stats_path) as stats:
+        class_ids = tuple(int(value) for value in stats["class_ids"])
+        class_names = tuple(str(value) for value in stats["class_names"])
+    if len(class_ids) != 2 or len(class_names) != 2:
+        raise ValueError(f"Expected two classes in generator metadata at {stats_path}")
     synthetic_train = TensorDataset(train_images, train_labels)
     synthetic_heldout = TensorDataset(held_images, held_labels)
 
@@ -175,9 +190,10 @@ def main() -> None:
         transforms.Normalize(NORMALIZE_MEAN, NORMALIZE_STD),
     ])
     real_test = datasets.CIFAR10(
-        root=str(args.cifar_root), train=False, download=True, transform=transform
+        root=str(args.cifar_root), train=False, download=True, transform=transform,
+        target_transform=RemapCIFAR10Target(class_ids),
     )
-    real_indices = [i for i, label in enumerate(real_test.targets) if label in (0, 1)]
+    real_indices = [i for i, label in enumerate(real_test.targets) if label in class_ids]
     real_loader = make_loader(real_test, real_indices, 73001, torch.device("cpu"))
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -195,7 +211,8 @@ def main() -> None:
 
     config = {
         "dataset": "fixed two-class full empirical CIFAR-10 Gaussian mixture",
-        "classes": {"0": "airplane", "1": "automobile"},
+        "classes": {str(label): name for label, name in enumerate(class_names)},
+        "cifar10_class_ids_in_output_label_order": list(class_ids),
         "generator_stats": str(stats_path.resolve()),
         "synthetic_data": str(data_path.resolve()),
         "synthetic_train_size": len(synthetic_train),

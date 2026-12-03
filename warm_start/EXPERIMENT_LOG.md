@@ -666,7 +666,7 @@ now accepts `--half-data-updates`, and the Izar wrapper accepts
 directory; the runner appends the seed directory itself. This avoids another
 unintended nested `seed_00`.
 
-### Planned CIFAR-2 full-covariance Gaussian run: cat versus dog
+### CIFAR-2 full-covariance Gaussian run: cat versus dog
 
 The airplane/automobile full-covariance run saturates accuracy and does not
 show a visible generalization gap. Next, run the same experiment with cat and
@@ -675,6 +675,9 @@ larger gap in the natural-image ResNet runs behaves differently under a
 Gaussian approximation. Estimate each class's mean and full covariance using
 only its CIFAR-10 training images, generate fixed synthetic train and held-out
 sets, then run the existing ResNet-18 warm/cold schedule and evaluate the real
-two-class test split secondarily. The current Gaussian preparation/training
-scripts hardcode classes 0/1, so they must be parameterized for 3/5 before
-submitting this run. Keep the same five-seed protocol for comparison.
+two-class test split secondarily. The preparation script now accepts class IDs;
+the cat/dog Slurm entrypoints use IDs 3 and 5 and write to the separate
+`outputs/cifar2_cat_dog_full_gaussian/` root. The trainer reads class IDs and
+names from generator metadata and maps official test labels to binary model
+labels 0/1. Keep the same five-seed protocol for comparison. Fit the Gaussian
+once, wait for successful completion, then submit seeds 0–4.
