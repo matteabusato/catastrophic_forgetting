@@ -8,6 +8,7 @@ import json
 import os
 import random
 import time
+from functools import partial
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Tuple
 
@@ -108,6 +109,8 @@ def run_experiment(
     model_factory: Callable[[], nn.Module],
     model_config: Dict[str, object],
     script_path: str,
+    *,
+    class_subset_model_factory: Callable[[int], nn.Module] | None = None,
 ) -> None:
     script_dir = Path(script_path).resolve().parent
     parser = argparse.ArgumentParser(
@@ -124,14 +127,27 @@ def run_experiment(
         "--cold-epochs", type=int, default=COLD_EPOCHS,
         help="Full-fit epochs for the cold-start control.",
     )
+    if class_subset_model_factory is not None:
+        parser.add_argument(
+            "--class-ids", nargs="+", type=int, choices=range(10),
+            help="Keep these CIFAR-10 classes in the original seeded splits.",
+        )
     args = parser.parse_args()
     if args.warm_epochs_per_stage < 1 or args.cold_epochs < 1:
         parser.error("epoch counts must be positive")
 
-    output_dir = args.output_dir or (
-        script_dir / "outputs" / "architecture_study" / architecture
-        / f"seed_{args.seed:02d}"
-    )
+    class_ids = getattr(args, "class_ids", None)
+    output_root = script_dir / "outputs" / "architecture_study" / architecture
+    if class_ids is not None:
+        if len(class_ids) < 2 or len(set(class_ids)) != len(class_ids):
+            parser.error("--class-ids requires at least two distinct class IDs")
+        class_ids.sort()
+        model_factory = partial(class_subset_model_factory, len(class_ids))
+        model_config = {**model_config, "output_classes": len(class_ids)}
+        class_tag = "_".join(str(class_id) for class_id in class_ids)
+        output_root = output_root / "class_subsets" / class_tag
+
+    output_dir = args.output_dir or output_root / f"seed_{args.seed:02d}"
     output_dir.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "4")))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -152,6 +168,15 @@ def run_experiment(
     heldout_indices = permutation[fit_count:].tolist()
     half_count = int(len(fit_indices) * FIRST_STAGE_FRACTION)
     half_indices = fit_indices[:half_count]
+    if class_ids is not None:
+        label_map = {class_id: label for label, class_id in enumerate(class_ids)}
+        selected = np.isin(trainset.targets, class_ids)
+        fit_indices = [index for index in fit_indices if selected[index]]
+        heldout_indices = [index for index in heldout_indices if selected[index]]
+        half_indices = [index for index in half_indices if selected[index]]
+        if not half_indices or not heldout_indices:
+            raise ValueError("Selected classes must have half-fit and held-out examples")
+        trainset.target_transform = label_map.__getitem__
     heldout_loader = make_loader(trainset, heldout_indices, args.seed + 301, device)
 
     model_for_count = model_factory()
@@ -178,6 +203,11 @@ def run_experiment(
         "normalization_std": NORMALIZE_STD,
         "device": str(device),
     }
+    if class_ids is not None:
+        run_config["cifar10_class_ids_in_output_label_order"] = class_ids
+        run_config["cifar10_class_names_in_output_label_order"] = [
+            trainset.classes[class_id] for class_id in class_ids
+        ]
     (output_dir / "run_config.json").write_text(json.dumps(run_config, indent=2))
 
     curve_path = output_dir / "curves.csv"

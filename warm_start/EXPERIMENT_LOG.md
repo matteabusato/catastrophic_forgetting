@@ -788,6 +788,29 @@ before interpreting the aggregate plot. The unseen-pair screen is exploratory
 (one seed per pair); repeat promising pairs with five seeds before drawing
 strong conclusions.
 
+#### Accounting update from user — 2026-12-04
+
+The subsequent `sacct` output confirms that unseen-pair array tasks
+`3275026_0`–`3275026_9` completed successfully (exit `0:0`); tasks
+`3275026_10`–`3275026_12` were running at that snapshot, and the compressed
+`3275026_[13+…]` group remained pending. Thus completed pair summaries can be
+plotted now, but the screen is not yet complete. The user found summaries for
+many pairs under both model roots. A provisional plot can be generated with
+`--output-dir warm_start/outputs/cifar2_simple_models/unseen_pair_screen_partial`.
+
+Cat/dog Gaussian training jobs `3275049`–`3275053` all completed successfully
+(exit `0:0`, about 30 minutes each). WikiText jobs `3275054`–`3275058` also all
+completed successfully (exit `0:0`, about 2 minutes each). Their generated
+configs and curves should now be inspected on Izar. Confirm WikiText's saved
+configuration reports 1,600 total updates, 800 warm half-data updates, and
+`eval_every=50` before plotting. The correct output roots remain
+`warm_start/outputs/cifar2_cat_dog_full_gaussian/` and
+`warm_start/outputs/wikitext2_800_800/`.
+
+The paired warm-minus-cold held-out metric correction and documentation were
+committed as `55ea806` (`Compare warm and cold held-out accuracy by pair`);
+the local `main` branch was aligned with `origin/main` at the last check.
+
 ### Pair-screen metric clarification — 2026-12-04
 
 The user clarified that the comparison of interest for the unseen-pair screen
@@ -814,3 +837,131 @@ and five WikiText jobs (`3275054`–`3275058`) no longer appear in `squeue`;
 their final states are unknown until checked with `sacct` and their output
 files. Completed array tasks may already have per-pair summaries and can be
 analyzed before the whole array finishes.
+
+#### Latest accounting results and handoff — 2026-12-04
+
+This update supersedes the earlier queue-state notes above. The user supplied
+`sacct` results showing unseen-pair array tasks `3275026_0`–`3275026_9`
+completed successfully (exit `0:0`); tasks `_10`–`_12` were running at the
+time, and the compressed `_13+` group was pending. The user found summary files
+for many pairs under both simple-model output roots. Partial analysis can start
+now; the full screen is not complete until every array task finishes.
+
+Cat/dog Gaussian training jobs `3275049`–`3275053` all completed successfully
+(exit `0:0`, about 30 minutes each). WikiText jobs `3275054`–`3275058` also all
+completed successfully (exit `0:0`, about 2 minutes each). Inspect their
+`run_config.json` and curves on Izar. Confirm WikiText used 1,600 total
+updates, 800 warm half-data updates, and evaluation every 50 before plotting.
+The output roots are `warm_start/outputs/cifar2_cat_dog_full_gaussian/` and
+`warm_start/outputs/wikitext2_800_800/`.
+
+The plotter correction uses paired final held-out accuracy delta:
+`warm-start held-out accuracy - cold-start held-out accuracy`; positive values
+favor warm-starting. It also writes `warm_vs_cold_heldout_accuracy.csv`.
+Commit `55ea806` contains the plotter and documentation change; at last check,
+local `main` matched `origin/main`. Current tracked file changes from this
+handoff are in this experiment log; `.DS_Store` and untracked architecture
+diagram artifacts were already present and are unrelated.
+
+Next steps in a new chat: refresh `squeue`/`sacct`; inspect the five cat/dog
+Gaussian and five WikiText seed configs/curves; plot them with the commands
+above; and create a provisional unseen-pair screen plot for completed pairs.
+After all 20 array tasks finish, regenerate the full screen. The pair screen
+has one seed per pair, so confirm promising pairs using five seeds.
+
+### WikiText-2 800 + 800 plotting handoff — 2026-12-04
+
+The five-seed run tests whether warming on half of the WikiText-2 training
+corpus affects held-out language-model performance at a matched optimizer
+budget. For seeds 0–4, the intended schedule is 800 half-data updates then
+800 full-data updates for warm start, and 1,600 full-data updates for cold
+start. The saved interval field is named `eval_every_updates` and should
+equal 50. Slurm accounting supplied by the user reports all five jobs
+(`3275054`–`3275058`) completed with exit `0:0`. The seed artifacts are on
+Izar and the local workspace has no copy of the 800 + 800 run, so the saved
+settings and metrics have yet to be verified.
+
+Use the five-seed plotting command above from the Izar repository root.
+The plotter uses the saved warm phase boundary to align the cold curve and
+writes `multiseed_metrics.png`, `summary_by_seed.csv`, and
+`summary_across_seeds.csv` under
+`warm_start/outputs/wikitext2_800_800/multiseed_plot/`. Record the paired
+warm-minus-cold validation and official test endpoints when the summaries
+are available.
+
+### WikiText-2 1,600 + 1,600 follow-up — 2026-12-04
+
+This follow-up doubles both warm phases to test whether the warm-versus-cold
+validation gap persists at a longer training budget. Warm starts with 1,600
+updates on half the training corpus, then trains for 1,600 on the full corpus.
+Cold trains for 3,200 updates on the full corpus from initialization. Keep the
+800 + 800 run's evaluation interval of 50 updates. The command below submits
+seed 0. Seeds 1–4 can use the same output root and separate seed directories
+for a five-seed comparison.
+
+```bash
+cd /home/busato/catastrophic_forgetting
+sbatch --export=ALL,SEED=0,TOTAL_UPDATES=3200,HALF_DATA_UPDATES=1600,EVAL_EVERY=50,OUTPUT_DIR=warm_start/outputs/wikitext2_1600_1600 \
+  warm_start/run_wikitext2_izar.sh
+```
+
+Submission command prepared. Slurm job ID and results are pending.
+
+### Full-covariance Gaussian CIFAR-2 cat versus dog analysis — 2026-12-04
+
+The user identified this completed batch for analysis. The recorded Slurm
+accounting shows jobs `3275049`–`3275053` completed with exit `0:0`. The
+five expected seed directories are under
+`warm_start/outputs/cifar2_cat_dog_full_gaussian/` on Izar. They are absent
+locally, and the available SSH session failed authentication. Saved configs,
+curves, and endpoints are pending inspection.
+
+The intended ResNet-18 protocol uses one fixed class-conditional Gaussian
+generator and fixed synthetic splits across seeds, for CIFAR-10 cat (3) and
+dog (5). Warm training runs for 350 epochs on the fixed half and then 350 on
+all synthetic training data, with an Adam reset. Cold training runs for 700
+epochs on all the synthetic data, giving it more optimizer updates at the
+final checkpoint. The plot aligns the starts of full-data training. Compare
+paired warm-minus-cold final synthetic held-out accuracy and cross-entropy,
+check full synthetic training fit, and report official cat/dog test metrics
+as a secondary comparison on real images. Use
+`multiseed/summary_by_seed.csv` for paired statistics and
+`multiseed/multiseed_metrics.png` for the learning curves.
+
+### Wide ReLU MLP CIFAR-10 class-count sweep — 2026-12-04
+
+The user reported no visible warm-versus-cold held-out accuracy gap for the
+full-covariance synthetic cat/dog runs. Exact paired values remain unavailable.
+Return to real CIFAR-10 and the original wide ReLU architecture to test how the
+warm-versus-cold accuracy difference changes along a nested class sequence.
+
+| Class count | Classes added to the preceding smaller subset |
+| --- | --- |
+| 2 | Cat, dog |
+| 4 | Automobile, truck |
+| 6 | Bird, ship |
+| 8 | Deer, airplane |
+| 10 | Frog, horse |
+
+Cat/dog is the requested binary candidate. Its warm-versus-cold gap under
+this wide MLP protocol has yet to be measured. Run seeds 0–4 for each count,
+including a fresh 10-class reference. For each seed, build the original fit,
+half-fit and held-out index sets before filtering to the selected classes.
+This keeps retained images in the same splits at every class count. The MLP
+retains two 4,096-unit ReLU hidden layers and uses one output logit per class.
+
+Keep the original architecture-study recipe: Adam at 0.001, batch size 128,
+no augmentation, warm 350 half-fit epochs then 350 full-fit epochs with an
+Adam reset, and cold 350 full-fit epochs. Report the paired final held-out
+accuracy difference (warm minus cold, in percentage points), held-out
+cross-entropy difference, and final fit accuracy for both arms. Fewer classes
+also mean fewer fit images and optimizer updates per epoch. The comparison
+measures this specific nested sequence and fixed-epoch protocol.
+
+The submission script `run_wide_mlp_class_sweep_izar.sh` schedules 25 tasks
+with up to five concurrent tasks. Each task runs both arms for one seed and
+one class count. Results go under
+`warm_start/outputs/architecture_study/wide_relu_mlp/class_sweep/classes_K/seed_XX/`.
+After completion, `plot_wide_mlp_class_sweep.py` writes the paired endpoint
+CSV and gap figure under that sweep root's `multiseed/` directory. The
+experiment is configured and awaiting submission.

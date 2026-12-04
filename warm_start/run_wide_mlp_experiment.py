@@ -7,7 +7,7 @@ from architecture_experiment_common import run_experiment
 
 
 class WideReLUMlp(nn.Module):
-    def __init__(self) -> None:
+    def __init__(self, num_classes: int = 10) -> None:
         super().__init__()
         self.network = nn.Sequential(
             nn.Flatten(),
@@ -15,7 +15,7 @@ class WideReLUMlp(nn.Module):
             nn.ReLU(inplace=True),
             nn.Linear(4096, 4096),
             nn.ReLU(inplace=True),
-            nn.Linear(4096, 10),
+            nn.Linear(4096, num_classes),
         )
 
     def forward(self, inputs):
@@ -28,6 +28,7 @@ def main() -> None:
         WideReLUMlp,
         {"hidden_widths": [4096, 4096], "activation": "relu"},
         __file__,
+        class_subset_model_factory=WideReLUMlp,
     )
 
 
