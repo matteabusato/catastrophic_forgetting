@@ -714,3 +714,103 @@ the cat/dog Slurm entrypoints use IDs 3 and 5 and write to the separate
 names from generator metadata and maps official test labels to binary model
 labels 0/1. Keep the same five-seed protocol for comparison. Fit the Gaussian
 once, wait for successful completion, then submit seeds 0–4.
+
+### Izar queue snapshot and handoff — 2026-12-04
+
+The user supplied this `squeue` snapshot. All listed work was pending for
+Priority at the time; these are historical states and must be refreshed before
+acting:
+
+- `3275026_[…]`, `ws-c2-newpairs`: the 20-task array in
+  `run_cifar2_unseen_pair_screen_izar.sh` (array indices 0–19, concurrency
+  capped at five). It screens the 41 CIFAR-10 pairs not previously tested,
+  using seed 0 and running both perceptron and three-layer MLP sequentially
+  for each assigned pair. Outputs are written to
+  `outputs/cifar2_perceptron/<pair>/seed_00/` and
+  `outputs/cifar2_three_layer_mlp/<pair>/seed_00/`.
+- `3275049`–`3275053`, `ws-c2-catdog`: five full-covariance CIFAR-2 Gaussian
+  training seeds, class IDs 3 and 5 (cat/dog). These require the separate
+  preparation artifacts at
+  `outputs/cifar2_cat_dog_full_gaussian/data/`; per-seed outputs go under
+  `outputs/cifar2_cat_dog_full_gaussian/seed_XX/`.
+- `3275054`–`3275058`, `ws-wikitext2`: five WikiText-2 seeds. Requested
+  settings are 800 warm half-data updates followed by 800 warm full-data
+  updates; the cold arm receives 1,600 full-data updates. Evaluation is every
+  50 updates. The output root is
+  `outputs/wikitext2_800_800/`, with one `seed_XX/` directory per seed.
+
+For the next chat, first refresh status and inspect artifacts; do not assume
+the queue snapshot still applies:
+
+```bash
+cd /home/busato/catastrophic_forgetting
+squeue -u busato --format="%.18i %.24j %.8T %.20R"
+sacct -u busato -S 2026-12-04 \
+  --format=JobID,JobName%24,State,Start,End,Elapsed,ExitCode \
+  | grep -E 'ws-c2-newpairs|ws-c2-catdog|ws-wikitext2'
+find warm_start/outputs/cifar2_cat_dog_full_gaussian \
+  warm_start/outputs/wikitext2_800_800 \
+  -type f \( -name run_config.json -o -name curves.csv \
+    -o -name summary.json -o -name summary_by_seed.csv \) -print
+```
+
+The CIFAR pair-screen job is an array, so inspect its task records with
+`sacct -j 3275026`; do not pass `3275026-3275048` as a job range. Once all
+screen tasks finish, aggregate the seed-0 exploratory screen with:
+
+```bash
+python warm_start/plot_cifar2_simple_pair_screen.py \
+  --input-root warm_start/outputs --seeds 0
+```
+
+Once the cat/dog Gaussian seeds finish, plot them with:
+
+```bash
+python warm_start/plot_cifar2_full_gaussian.py \
+  --input-dir warm_start/outputs/cifar2_cat_dog_full_gaussian \
+  --seeds 0 1 2 3 4
+```
+
+Once the WikiText seeds finish, plot the intended 800/800 run (not the older
+`wikitext2_pilot_hf` or `wikitext2_400_400` run) with:
+
+```bash
+python warm_start/plot_wikitext2.py \
+  --input-dir warm_start/outputs/wikitext2_800_800 \
+  --seeds 0 1 2 3 4
+```
+
+Check each `run_config.json` to confirm the actual update counts, half-data
+phase length, and evaluation interval. For WikiText these should read 1,600
+total updates, 800 half-data updates, and evaluation every 50. For cat/dog,
+verify the preparation artifacts and confirm all five model seeds completed
+before interpreting the aggregate plot. The unseen-pair screen is exploratory
+(one seed per pair); repeat promising pairs with five seeds before drawing
+strong conclusions.
+
+### Pair-screen metric clarification — 2026-12-04
+
+The user clarified that the comparison of interest for the unseen-pair screen
+is the difference between the final held-out accuracies of the warm-start and
+cold-start runs, not the conventional within-run train accuracy minus held-out
+accuracy. `plot_cifar2_simple_pair_screen.py` now computes the paired,
+per-seed quantity
+`warm_start final held-out accuracy - cold_start final held-out accuracy`.
+Positive values favor warm-starting; negative values favor cold-starting. The
+plot displays both methods' final held-out accuracy and this paired difference,
+and writes it to `warm_vs_cold_heldout_accuracy.csv`. The older
+`summary_across_unseen_pairs.csv` remains the per-method metric summary. With
+the current one-seed screen, the difference is exploratory; promising pairs
+should be repeated across five seeds.
+
+#### Queue progress update — 2026-12-04
+
+The user's later `squeue` snapshot shows unseen-pair array tasks
+`3275026_10`, `_11`, and `_12` running on nodes `ixl01` and `i15`; the
+remaining array work is represented by a compressed pending line whose job ID
+was truncated in the pasted output. Refresh with `squeue --array -j 3275026`
+to see each task explicitly. The five cat/dog Gaussian jobs (`3275049`–`3275053`)
+and five WikiText jobs (`3275054`–`3275058`) no longer appear in `squeue`;
+their final states are unknown until checked with `sacct` and their output
+files. Completed array tasks may already have per-pair summaries and can be
+analyzed before the whole array finishes.

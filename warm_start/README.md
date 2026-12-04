@@ -223,8 +223,8 @@ git pull --rebase origin main
 sbatch warm_start/run_cifar2_unseen_pair_screen_izar.sh
 ```
 
-After the jobs finish, plot the cross-pair held-out accuracy and generalization
-gap screen:
+After the jobs finish, plot final held-out accuracy for each method and the
+paired warm-minus-cold difference in final held-out accuracy:
 
 ```bash
 source .venv/bin/activate
@@ -232,8 +232,10 @@ python warm_start/plot_cifar2_simple_pair_screen.py --seeds 0
 ```
 
 The array wrapper creates 20 tasks (at most five running concurrently), each
-with one GPU. The plotter writes `unseen_pair_screen.png` and
-`summary_across_unseen_pairs.csv` under
+with one GPU. The paired difference is `warm_start final held-out accuracy −
+cold_start final held-out accuracy`; positive values favor warm-starting. The
+plotter writes `unseen_pair_screen.png`, `summary_across_unseen_pairs.csv`, and
+`warm_vs_cold_heldout_accuracy.csv` under
 `warm_start/outputs/cifar2_simple_models/unseen_pair_screen/`.
 To plot the completed cat/dog runs across five seeds on Izar:
 

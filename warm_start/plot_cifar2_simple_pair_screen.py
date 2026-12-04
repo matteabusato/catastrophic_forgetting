@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Summarize unseen-pair CIFAR-2 simple-model screening runs."""
+"""Summarize unseen-pair CIFAR-2 simple-model screening runs.
+
+The warm-versus-cold comparison is the paired final held-out accuracy
+difference (warm-start minus cold-start), not the train-minus-held-out gap.
+"""
 
 from __future__ import annotations
 
@@ -54,6 +58,7 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     model_records: Dict[Tuple[str, str, str], List[Dict[str, object]]] = defaultdict(list)
+    comparison_records: Dict[Tuple[str, str], List[Dict[str, object]]] = defaultdict(list)
     pair_roots = args.input_root / MODEL_DIRS["Perceptron"]
     if not pair_roots.is_dir():
         raise FileNotFoundError(f"Missing run directory: {pair_roots}")
@@ -87,6 +92,14 @@ def main() -> None:
                 continue
 
             for model_name in MODEL_DIRS:
+                warm_acc = float(method_rows[model_name]["warm_start"]["heldout_accuracy"])
+                cold_acc = float(method_rows[model_name]["cold_start"]["heldout_accuracy"])
+                comparison_records[(model_name, pair_name)].append({
+                    "seed": seed,
+                    "warm_heldout_accuracy": warm_acc,
+                    "cold_heldout_accuracy": cold_acc,
+                    "warm_minus_cold_heldout_accuracy": warm_acc - cold_acc,
+                })
                 for method in ("warm_start", "cold_start"):
                     row = method_rows[model_name][method]
                     record: Dict[str, object] = {
@@ -98,9 +111,6 @@ def main() -> None:
                     }
                     for metric in SUMMARY_METRICS:
                         record[metric] = float(row[metric])
-                    record["generalization_gap"] = (
-                        float(row["train_accuracy"]) - float(row["heldout_accuracy"])
-                    )
                     model_records[(model_name, pair_name, method)].append(record)
 
     aggregate_rows: List[Dict[str, object]] = []
@@ -111,11 +121,28 @@ def main() -> None:
             "method": method,
             "n_seeds": len(records),
         }
-        for metric in (*SUMMARY_METRICS, "generalization_gap"):
+        for metric in SUMMARY_METRICS:
             mean, std = mean_std([float(record[metric]) for record in records])
             aggregate[f"{metric}_mean"] = mean
             aggregate[f"{metric}_std"] = std
         aggregate_rows.append(aggregate)
+
+    comparison_rows: List[Dict[str, object]] = []
+    for (model_name, pair_name), records in sorted(comparison_records.items()):
+        aggregate = {
+            "model": model_name,
+            "pair": pair_name,
+            "n_seeds": len(records),
+        }
+        for metric in (
+            "warm_heldout_accuracy",
+            "cold_heldout_accuracy",
+            "warm_minus_cold_heldout_accuracy",
+        ):
+            mean, std = mean_std([float(record[metric]) for record in records])
+            aggregate[f"{metric}_mean"] = mean
+            aggregate[f"{metric}_std"] = std
+        comparison_rows.append(aggregate)
 
     if not aggregate_rows:
         raise FileNotFoundError(
@@ -129,22 +156,22 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(aggregate_rows)
 
+    comparison_path = output_dir / "warm_vs_cold_heldout_accuracy.csv"
+    with comparison_path.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(comparison_rows[0]))
+        writer.writeheader()
+        writer.writerows(comparison_rows)
+
     complete_pairs = sorted({key[1] for key in model_records})
-    # Order pairs by the MLP warm-start gap to make the most overfit-looking
-    # pairs easy to spot. The detailed per-method values remain in the CSV.
-    mlp_gaps = {
-        pair: next(
-            float(row["generalization_gap_mean"])
-            for row in aggregate_rows
-            if row["model"] == "Three-layer MLP"
-            and row["pair"] == pair
-            and row["method"] == "warm_start"
-        )
-        for pair in complete_pairs
-        if any(row["model"] == "Three-layer MLP" and row["pair"] == pair
-               and row["method"] == "warm_start" for row in aggregate_rows)
+    # Rank pairs by the magnitude of the MLP's paired warm-minus-cold effect.
+    mlp_deltas = {
+        row["pair"]: abs(float(row["warm_minus_cold_heldout_accuracy_mean"]))
+        for row in comparison_rows
+        if row["model"] == "Three-layer MLP"
     }
-    ordered_pairs = sorted(complete_pairs, key=lambda pair: mlp_gaps.get(pair, -np.inf), reverse=True)
+    ordered_pairs = sorted(
+        complete_pairs, key=lambda pair: mlp_deltas.get(pair, -np.inf), reverse=True
+    )
 
     import matplotlib.pyplot as plt
 
@@ -163,36 +190,48 @@ def main() -> None:
         )
 
     for row_index, model_name in enumerate(model_names):
-        acc_ax, gap_ax = axes[row_index]
+        acc_ax, delta_ax = axes[row_index]
         for method, label, color, offset in styles:
-            acc_means, acc_stds, gap_means, gap_stds = [], [], [], []
+            acc_means, acc_stds = [], []
             for pair in ordered_pairs:
                 row = get_aggregate(model_name, pair, method)
                 acc_means.append(float(row["heldout_accuracy_mean"]) if row else np.nan)
                 acc_stds.append(float(row["heldout_accuracy_std"]) if row else 0.0)
-                gap_means.append(float(row["generalization_gap_mean"]) if row else np.nan)
-                gap_stds.append(float(row["generalization_gap_std"]) if row else 0.0)
             acc_ax.errorbar(acc_means, y + offset, xerr=acc_stds, fmt="o", ms=4,
                             color=color, capsize=2, label=label)
-            gap_ax.errorbar(gap_means, y + offset, xerr=gap_stds, fmt="o", ms=4,
-                            color=color, capsize=2, label=label)
-        for ax in (acc_ax, gap_ax):
+        delta_means, delta_stds = [], []
+        for pair in ordered_pairs:
+            row = next(
+                (entry for entry in comparison_rows
+                 if entry["model"] == model_name and entry["pair"] == pair),
+                None,
+            )
+            delta_means.append(
+                float(row["warm_minus_cold_heldout_accuracy_mean"]) if row else np.nan
+            )
+            delta_stds.append(
+                float(row["warm_minus_cold_heldout_accuracy_std"]) if row else 0.0
+            )
+        delta_ax.errorbar(delta_means, y, xerr=delta_stds, fmt="o", ms=4,
+                          color="#542788", capsize=2)
+        for ax in (acc_ax, delta_ax):
             ax.set_yticks(y, [pair.replace("_", " vs ") for pair in ordered_pairs])
             ax.grid(axis="x", alpha=0.25)
             ax.set_ylim(len(ordered_pairs) - 0.5, -0.5)
         acc_ax.set_xlim(0.0, 1.0)
         acc_ax.set_xlabel("Held-out accuracy")
         acc_ax.set_title(f"{model_name}: held-out accuracy")
-        gap_ax.axvline(0.0, color="0.4", linewidth=1)
-        gap_ax.set_xlabel("Train accuracy − held-out accuracy")
-        gap_ax.set_title(f"{model_name}: generalization gap")
+        delta_ax.set_xlim(-1.0, 1.0)
+        delta_ax.axvline(0.0, color="0.4", linewidth=1)
+        delta_ax.set_xlabel("Warm-start held-out accuracy − cold-start held-out accuracy")
+        delta_ax.set_title(f"{model_name}: warm vs cold final held-out accuracy")
         if row_index == 0:
             acc_ax.legend(title="Training method", loc="lower right")
-            gap_ax.legend(title="Training method", loc="lower right")
 
     fig.suptitle(
         f"Unseen CIFAR-10 class-pair screen ({len(ordered_pairs)} pairs; seeds {args.seeds})\n"
-        "Pairs sorted by the MLP warm-start generalization gap; bars show mean ± 1 SD",
+        "Pairs sorted by absolute MLP warm-minus-cold held-out accuracy difference; "
+        "error bars show mean ± 1 SD",
         fontsize=15,
     )
     plot_path = output_dir / "unseen_pair_screen.png"
@@ -200,6 +239,7 @@ def main() -> None:
     plt.close(fig)
     print(f"plot={plot_path.resolve()}")
     print(f"summary={summary_path.resolve()}")
+    print(f"warm_vs_cold_summary={comparison_path.resolve()}")
     if missing:
         print(f"incomplete_pair_seed_entries={len(missing)}")
         for pair, seed in missing[:20]:
