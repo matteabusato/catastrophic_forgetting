@@ -965,3 +965,59 @@ one class count. Results go under
 After completion, `plot_wide_mlp_class_sweep.py` writes the paired endpoint
 CSV and gap figure under that sweep root's `multiseed/` directory. The
 experiment is configured and awaiting submission.
+
+### Minimal synthetic Figure 1 follow-up — 2026-12-04
+
+The clearest positive evidence so far is on real CIFAR-10. The reduced ResNet
+reached 100% fit accuracy in both arms and showed a seed-0 warm-minus-cold
+held-out gap of -1.54 percentage points. The five-seed architecture plots
+also visually favored cold start, including the wide ReLU MLP, whose fit
+requires checking. In the long CIFAR-10 runs the displayed accuracies drew
+close while held-out cross-entropies remained separated. The ten-class
+low-rank Gaussian clone showed near-saturated synthetic held-out accuracy and
+an advantage for cold in cross-entropy on real held-out images. The
+full-covariance binary Gaussian runs gave no clear held-out accuracy gap in
+the reviewed or user-reported results. The cat/dog wide-MLP sweep has no
+confirmed submission or results in this log.
+
+Proposed next experiment: use balanced XOR labels on a four-mode Gaussian
+mixture in two signal coordinates, with independent Gaussian nuisance
+features, and a one-hidden-layer ReLU MLP. As a small pilot, try 512 training
+examples, 30 nuisance coordinates and width 64. Use a random half of each
+training draw for warm-up, reset Adam at the switch, and compare both models
+after an equal full-data update budget on the same data and minibatch order.
+Use a large independent test draw, plot common full-fit and test accuracy,
+and report paired warm-minus-cold test accuracy and fit cross-entropy. Run
+five paired seeds initially and confirm a selected setting on fresh draws
+and seeds. Extend both full-data trajectories to check persistence.
+
+For mechanism controls, compare a single moment-matched Gaussian per class
+against the multimodal generator, and compare the random half with a
+class-balanced half that underrepresents one mode per class, holding the
+full training and test draws fixed. A linear classifier provides a capacity
+control on the synthetic data. The class-balanced mode-skewed split is a
+separate intervention and the random-half condition remains the Figure 1
+analogue. These are proposed experiments; no synthetic pilot has started.
+
+#### Random-half XOR pilot configured — 2026-12-04
+
+`run_xor_pilot.py` uses 512 training points and 10,000 independently drawn
+test points, with equal sample counts per mode. Signal centers are the four
+corners (±1, ±1), with isotropic within-mode standard deviation 0.6,
+and there are 30 independent standard-normal nuisance features. Opposite
+corners share a label. For each seed, the warm subset is a uniform random
+half of the training set. Both arms use the same starting weights in a
+64-unit ReLU MLP.
+
+The pilot uses Adam at 0.001 and batch size 128. Warm receives 700 half-data
+updates, then both arms receive 1,400 full-data updates, with fresh Adam
+state and matched full-data minibatch permutations. These correspond to
+350 epochs per phase at the configured sizes. Evaluate on the common
+full training set and the independent test set every 50 updates and at
+phase boundaries. Save curves, configuration with half-set indices,
+checkpoints, and paired endpoints. Five seed tasks are configured in
+`run_xor_pilot_izar.sh`; outputs are grouped under
+`warm_start/outputs/xor_pilot/job_<array_job_id>/seed_XX/`. Pass that job
+directory to `plot_xor_pilot.py --input-dir` for the two accuracy panels and
+the paired accuracy and cross-entropy CSV. Full-budget Slurm submission and
+results are pending.
