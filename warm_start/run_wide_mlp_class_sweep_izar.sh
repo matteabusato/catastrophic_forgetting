@@ -37,8 +37,13 @@ seed=$((task_id % 5))
 seed_dir="$(printf 'seed_%02d' "$seed")"
 output_root="warm_start/outputs/architecture_study/wide_relu_mlp/class_sweep"
 
-python -u warm_start/run_wide_mlp_experiment.py \
+set -- \
     --seed "$seed" \
     --class-ids "${class_order[@]:0:class_count}" \
     --data-root "${CIFAR10_ROOT:-$PWD/warm_start/data}" \
     --output-dir "$output_root/classes_${class_count}/$seed_dir"
+if [[ "${SKIP_CHECKPOINTS:-0}" == 1 ]]; then
+    set -- "$@" --skip-checkpoints
+fi
+
+python -u warm_start/run_wide_mlp_experiment.py "$@"

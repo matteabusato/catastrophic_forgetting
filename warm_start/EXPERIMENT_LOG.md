@@ -1021,3 +1021,115 @@ checkpoints, and paired endpoints. Five seed tasks are configured in
 directory to `plot_xor_pilot.py --input-dir` for the two accuracy panels and
 the paired accuracy and cross-entropy CSV. Full-budget Slurm submission and
 results are pending.
+
+### Wide ReLU MLP sweep queue snapshot — 2026-12-04
+
+The user's Izar snapshot identifies the submitted 25-task array as
+`3275610`. Tasks `3275610_12`–`3275610_14` were running (6 classes,
+seeds 2–4), and `3275610_15` was running (8 classes, seed 0). A truncated
+pending array entry reported `Resources`; task membership is unconfirmed.
+Tasks 0–11 do not appear individually. Check their accounting states and
+exit codes with `sacct -X -j 3275610` and verify their saved summaries before
+calling them successful. No XOR task appears in the supplied snapshot.
+
+For provisional trajectories, plot each class count with
+`plot_architecture_study.py --model wide_relu_mlp --run-tag
+class_sweep/classes_K --seeds ...`, using seeds with both `summary.json`
+and `curves.csv`. In the array worktree this reads the matching sweep
+outputs. The across-class paired gap plotter requires all 25 summaries.
+
+#### First four class counts plotted — 2026-12-04
+
+The user's plotter output reports five seed summaries and curves for each
+of 2, 4, 6 and 8 classes. It printed `available_seed_curves.png` under
+each `classes_K/` directory in the Izar worktree
+`/home/busato/catastrophic_forgetting_class_sweep`. No 10-class plot was
+reported. The PNGs are absent from the local Mac workspace. Remote file
+visibility and the plotted values are still pending inspection.
+
+#### Slurm accounting reconciliation — 2026-12-04
+
+The user supplied `sacct` output confirming all 20 unseen CIFAR-2 pair-screen
+tasks (`3275026_0`–`3275026_19`) and all five random-half XOR pilot seeds
+(`3275613_0`–`3275613_4`) completed with exit `0:0`. The full pair screen
+covers 41 previously untested pairs, each with both simple models at seed 0.
+Aggregate the completed outputs with `plot_cifar2_simple_pair_screen.py`.
+The XOR plotter reads the Izar XOR worktree's
+`warm_start/outputs/xor_pilot/job_3275613/` and reports paired endpoints.
+No metrics from either batch have been reviewed yet.
+
+Wide MLP tasks 0–19 completed with exit `0:0`, covering all five seeds at
+2, 4, 6, and 8 classes. For 10 classes, tasks 20–23 were running and task
+24 was absent from the supplied accounting output. Confirm all five
+10-class summaries before generating the full class-count gap plot.
+
+WikiText jobs `3275054`–`3275058` (800 + 800) were confirmed complete
+again. Job `3275609` also completed with exit `0:0` in 3:32. It is the
+likely 1,600 + 1,600 follow-up. Verify seed 0's saved configuration under
+`warm_start/outputs/wikitext2_1600_1600/` before attributing the job to that
+schedule. No other 1,600 + 1,600 seed jobs are identified in this snapshot.
+
+#### XOR, pair screen, and WikiText plots generated — 2026-12-04
+
+The user supplied plotter output for the five-seed XOR pilot. Mean paired
+warm-minus-cold held-out accuracy was -0.40 percentage points (sample SD
+0.85 pp). This small pilot average is within the across-seed spread. Inspect
+the paired endpoints and full-training-set accuracy curves before judging
+whether the Figure 1 pattern appears. The figure and CSV are in the Izar
+XOR worktree under `warm_start/outputs/xor_pilot/job_3275613/multiseed/`.
+
+The user also reported successful plotting of the unseen CIFAR-2 pair
+screen and the WikiText output under `wikitext2_1600_1600` for seed 0.
+Their plots are in the main Izar checkout at
+`warm_start/outputs/cifar2_simple_models/unseen_pair_screen/unseen_pair_screen.png`
+and `warm_start/outputs/wikitext2_1600_1600/multiseed_plot/multiseed_metrics.png`.
+The latter's saved schedule and both sets of metrics await review.
+
+### Analysis priorities after the Izar batches — 2026-12-05
+
+The user reports that all queued jobs have finished. In particular, verify the
+five saved 10-class summaries in sweep array `3275610` before interpreting
+the complete sweep. The new per-seed artifacts have not been inspected here.
+
+1. Start with the XOR pilot's `train_test_accuracy.png` and
+   `paired_endpoints.csv`. Compare warm and cold fit accuracy and loss at
+   equal full-data updates, then inspect each seed's test accuracy difference
+   and whether separation persists through the end of the curves.
+2. Generate the full wide-MLP sweep's `heldout_gaps.png` and
+   `paired_endpoints.csv`. Compare cat/dog and the 10-class reference, check
+   fit within every condition, then inspect how the paired gap varies along
+   the nested class sequence. Class composition and the number of updates
+   per epoch also change along this sequence.
+3. Inspect `warm_vs_cold_heldout_accuracy.csv` from the unseen-pair screen
+   for negative warm-minus-cold effects and comparable fit in the underlying
+   summaries. Treat the one-seed values as targets for confirmation.
+4. Compare WikiText validation cross-entropy, final test cross-entropy, and
+   training-monitor fit across the 800 + 800 and 1,600 + 1,600 runs. Use the
+   seed-0 comparison across budgets and the five-seed spread within the
+   shorter run. Check the saved schedule for the longer run.
+
+#### Missing 10-class endpoint at plotting — 2026-12-05
+
+The aggregate plot on Izar stopped because
+`class_sweep/classes_10/seed_00/summary.json` was missing. This proves that
+the expected endpoint is unavailable in the sweep worktree. Check Slurm
+tasks 20–24 of array `3275610` and their logs for the cause before attributing
+a failure or resubmitting. The local plotter now lists missing files in one
+pass. Its optional `--allow-incomplete` plots the available paired results
+with seed counts and writes under `class_sweep/multiseed_partial/`. The full
+comparison still requires all 25 summaries.
+
+#### 10-class checkpoint failure and retry — 2026-12-05
+
+Slurm accounting confirms all five 10-class tasks of array `3275610`
+failed with exit `1:0`. Seed 0 completed warm full-data epoch 350, then
+failed inside `torch.save` while writing `warm_final.pt` and never wrote
+a paired summary. This is consistent with a failed storage write, but the
+underlying filesystem cause and the other tasks' stack traces are unverified.
+Preserve the failed outputs for inspection and rerun only tasks 20–24.
+
+The runner now accepts `--skip-checkpoints`. Set `SKIP_CHECKPOINTS=1` for
+the retry array. This leaves the training schedule, splits, and saved
+metrics intact while omitting the three roughly 112 MiB weight files per
+seed. Use fresh `classes_10/seed_XX/` directories and retain the original
+failure artifacts in a sibling directory. The retry has yet to be submitted.

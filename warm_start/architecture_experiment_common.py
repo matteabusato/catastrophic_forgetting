@@ -127,6 +127,10 @@ def run_experiment(
         "--cold-epochs", type=int, default=COLD_EPOCHS,
         help="Full-fit epochs for the cold-start control.",
     )
+    parser.add_argument(
+        "--skip-checkpoints", action="store_true",
+        help="Write metrics and run configuration without saving model weights.",
+    )
     if class_subset_model_factory is not None:
         parser.add_argument(
             "--class-ids", nargs="+", type=int, choices=range(10),
@@ -193,6 +197,7 @@ def run_experiment(
         "heldout_examples": len(heldout_indices),
         "warm_epochs_half_then_full": args.warm_epochs_per_stage,
         "cold_epochs_full": args.cold_epochs,
+        "save_checkpoints": not args.skip_checkpoints,
         "batch_size": BATCH_SIZE,
         "optimizer": "Adam",
         "learning_rate": LEARNING_RATE,
@@ -271,6 +276,8 @@ def run_experiment(
         return updates
 
     def save_checkpoint(path: Path, model: nn.Module, method: str, phase: str) -> None:
+        if args.skip_checkpoints:
+            return
         torch.save(
             {
                 "model_state_dict": model.state_dict(),
