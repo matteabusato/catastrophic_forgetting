@@ -11,19 +11,12 @@ from pathlib import Path
 from typing import Dict, List
 
 
-MODELS = (
-    "three_layer_tanh_mlp",
-    "wide_relu_mlp",
-    "plain_cnn_no_skips",
-    "tiny_vit_patch4",
-)
-
-ARCHITECTURE_TITLES = (
-    "tanh MLP",
-    "wide ReLU MLP",
-    "CNN with no skip connections",
-    "Tiny Vision Transformer",
-)
+ARCHITECTURE_TITLES = {
+    "three_layer_tanh_mlp": "tanh MLP",
+    "wide_relu_mlp": "wide ReLU MLP",
+    "plain_cnn_no_skips": "CNN with no skip connections",
+    "tiny_vit_patch4": "Tiny Vision Transformer",
+}
 
 
 def read_rows(path: Path) -> List[Dict[str, str]]:
@@ -99,22 +92,16 @@ def plot_panel(axis, rows_by_seed, warm_epochs, metric, title, *, comparison=Fal
         color="#1769aa", linewidth=1.7,
         label="Warm: full-fit phase",
     )
-    cold_label = "Cold: full-fit phase"
-    if not comparison:
-        cold_label += f" (aligned at {warm_epochs})"
     plot_series(
         axis, "cold_start", None, metric,
         lambda row: int(row["total_epoch"]) + warm_epochs,
         color="#e87500", linewidth=1.7,
-        label=cold_label,
+        label="Cold: full-fit phase",
     )
     axis.axvline(warm_epochs, color="gray", linestyle="--" if comparison else ":", linewidth=1.2)
     axis.set_title(title)
     axis.set_xlabel("Epochs")
-    if comparison:
-        axis.grid(False, which="both")
-    else:
-        axis.grid(True, alpha=0.25)
+    axis.grid(False, which="both")
     axis.legend(fontsize=8, loc="lower right" if comparison else "best")
 
 
@@ -144,14 +131,14 @@ def plot_single_model(plt, model, rows_by_seed, warm_epochs):
     loss_lower = -0.05 * loss_upper
     axes[1, 0].set_ylim(loss_lower, loss_upper)
     axes[1, 1].set_ylim(loss_lower, loss_upper)
-    fig.suptitle(model)
+    fig.suptitle(ARCHITECTURE_TITLES[model])
     return fig
 
 
 def plot_architecture_grid(plt, input_dir, seeds):
     fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True, sharey=True,
                              constrained_layout=True)
-    for axis, model, title in zip(axes.flat, MODELS, ARCHITECTURE_TITLES):
+    for axis, (model, title) in zip(axes.flat, ARCHITECTURE_TITLES.items()):
         rows_by_seed, warm_epochs = load_runs(input_dir / model, seeds)
         if warm_epochs != 350:
             raise SystemExit(f"{model}: expected a phase switch at epoch 350, got {warm_epochs}")
@@ -168,7 +155,7 @@ def main() -> None:
     default_input = Path(__file__).resolve().parent / "outputs" / "architecture_study"
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group(required=True)
-    selection.add_argument("--model", choices=MODELS)
+    selection.add_argument("--model", choices=ARCHITECTURE_TITLES)
     selection.add_argument(
         "--all-architectures", action="store_true",
         help="Plot only held-out accuracy, one panel per architecture.",
