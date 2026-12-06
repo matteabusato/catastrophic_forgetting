@@ -427,9 +427,9 @@ def plot_curves(
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), constrained_layout=True)
     series = [
-        ("half_only", "50% data (pretraining stage)", "#78A9D1", "--"),
-        ("warm_continued", "Warm start, then full data", "#165A91", "-"),
-        ("cold_start", "Full data from scratch (aligned at 350)", "#E87500", "-"),
+        ("half_only", "50% of the data", "#78A9D1", "--"),
+        ("warm_continued", "warm-started + trained on full-data", "#165A91", "-"),
+        ("cold_start", "cold-started on full-data", "#E87500", "-"),
     ]
     if include_lr_rewarm:
         series.insert(
@@ -480,15 +480,17 @@ def plot_curves(
                 alpha=0.18,
             )
         ax.axvline(
-            EPOCHS_PER_WARM_STAGE, color="0.5", linestyle=":", linewidth=1.3
+            EPOCHS_PER_WARM_STAGE, color="0.5", linestyle="--", linewidth=1.3
         )
         ax.set_xlabel("Epoch")
         ax.set_xlim(0, PLOT_X_MAX)
+        ax.set_yticks(np.linspace(0.0, 1.0, 6))
+        ax.set_ylim(-0.05, 1.05)
         ax.set_ylabel(ylabel)
         ax.set_title(title)
-        ax.grid(alpha=0.25)
+        ax.grid(False)
         ax.legend(loc="lower right")
-    fig.suptitle("Ash & Adams Figure 1 protocol: CIFAR-10 ResNet-18")
+    fig.suptitle("Generalization gap - CIFAR 10 ResNet-18")
     output_name = (
         "figure1_replication_with_lr_rewarm.png"
         if include_lr_rewarm
