@@ -160,7 +160,7 @@ def plot_architecture_grid(plt, input_dir, seeds):
         axis.set_ylim(-0.05, 1.05)
         axis.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1])
         axis.tick_params(labelbottom=True, labelleft=True)
-    fig.suptitle("Architecture study - Held-out accuracies", fontsize=22, fontweight="bold")
+    fig.suptitle("Architecture study - Held-out accuracies")
     return fig
 
 
