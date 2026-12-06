@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize unseen-pair CIFAR-2 simple-model screening runs.
+"""Summarize CIFAR-2 simple-model screening runs by class pair.
 
 The warm-versus-cold comparison is the paired final held-out accuracy
 difference (warm-start minus cold-start), not the train-minus-held-out gap.
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import csv
 from collections import defaultdict
+from itertools import combinations
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -39,6 +40,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--input-root", type=Path, default=here / "outputs")
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--seeds", nargs="+", type=int, default=[0])
+    parser.add_argument(
+        "--all-pairs", action="store_true",
+        help="Check all 45 pairs, including the four excluded from the unseen screen.",
+    )
     return parser.parse_args()
 
 
@@ -54,7 +59,8 @@ def mean_std(values: List[float]) -> Tuple[float, float]:
 
 def main() -> None:
     args = parse_args()
-    output_dir = args.output_dir or args.input_root / "cifar2_simple_models" / "unseen_pair_screen"
+    run_name = "all_pair_screen" if args.all_pairs else "unseen_pair_screen"
+    output_dir = args.output_dir or args.input_root / "cifar2_simple_models" / run_name
     output_dir.mkdir(parents=True, exist_ok=True)
 
     model_records: Dict[Tuple[str, str, str], List[Dict[str, object]]] = defaultdict(list)
@@ -63,10 +69,9 @@ def main() -> None:
     if not pair_roots.is_dir():
         raise FileNotFoundError(f"Missing run directory: {pair_roots}")
 
-    pair_names = sorted(
-        path.name for path in pair_roots.iterdir()
-        if path.is_dir() and path.name not in KNOWN_PAIRS
-    )
+    pair_names = [f"{a}_{b}" for a, b in combinations(CLASS_NAMES, 2)]
+    if not args.all_pairs:
+        pair_names = [pair for pair in pair_names if pair not in KNOWN_PAIRS]
     missing = []
     for pair_name in pair_names:
         for seed in args.seeds:
@@ -146,11 +151,12 @@ def main() -> None:
 
     if not aggregate_rows:
         raise FileNotFoundError(
-            "No complete unseen-pair summaries found. Ensure both architectures "
+            "No complete pair summaries found. Ensure both architectures "
             "have finished for the requested seeds."
         )
 
-    summary_path = output_dir / "summary_across_unseen_pairs.csv"
+    summary_name = "summary_across_pairs.csv" if args.all_pairs else "summary_across_unseen_pairs.csv"
+    summary_path = output_dir / summary_name
     with summary_path.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(aggregate_rows[0]))
         writer.writeheader()
@@ -228,18 +234,20 @@ def main() -> None:
         if row_index == 0:
             acc_ax.legend(title="Training method", loc="lower right")
 
+    title = "CIFAR-10 class-pair screen" if args.all_pairs else "Unseen CIFAR-10 class-pair screen"
+    seed_note = "error bars show ±1 sample SD" if len(args.seeds) > 1 else "one seed per pair"
     fig.suptitle(
-        f"Unseen CIFAR-10 class-pair screen ({len(ordered_pairs)} pairs; seeds {args.seeds})\n"
-        "Pairs sorted by absolute MLP warm-minus-cold held-out accuracy difference; "
-        "error bars show mean ± 1 SD",
+        f"{title} ({len(ordered_pairs)}/{len(pair_names)} pairs; seeds {args.seeds})\n"
+        f"Pairs sorted by absolute MLP warm-minus-cold held-out accuracy difference; {seed_note}",
         fontsize=15,
     )
-    plot_path = output_dir / "unseen_pair_screen.png"
+    plot_path = output_dir / f"{run_name}.png"
     fig.savefig(plot_path, dpi=180, bbox_inches="tight")
     plt.close(fig)
     print(f"plot={plot_path.resolve()}")
     print(f"summary={summary_path.resolve()}")
     print(f"warm_vs_cold_summary={comparison_path.resolve()}")
+    print(f"plotted_pairs={len(ordered_pairs)}/{len(pair_names)}")
     if missing:
         print(f"incomplete_pair_seed_entries={len(missing)}")
         for pair, seed in missing[:20]:
