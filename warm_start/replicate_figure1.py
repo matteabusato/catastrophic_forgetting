@@ -427,9 +427,9 @@ def plot_curves(
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), constrained_layout=True)
     series = [
-        ("half_only", "50% of the data", "#78A9D1", "--"),
-        ("warm_continued", "warm-started + trained on full-data", "#165A91", "-"),
-        ("cold_start", "cold-started on full-data", "#E87500", "-"),
+        ("half_only", "Warm: half-fit phase", "#78A9D1", "--"),
+        ("warm_continued", "Warm: full-fit phase", "#165A91", "-"),
+        ("cold_start", "Cold: full-fit phase", "#E87500", "-"),
     ]
     if include_lr_rewarm:
         series.insert(
