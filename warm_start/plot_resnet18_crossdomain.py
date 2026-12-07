@@ -43,7 +43,16 @@ def parse_args() -> argparse.Namespace:
         help="Run root, e.g. outputs/resnet18_mnist or outputs/resnet18_mnist_fixed.",
     )
     parser.add_argument("--output-dir", type=Path, default=None)
-    return parser.parse_args()
+    parser.add_argument(
+        "--heldout-accuracy-only", action="store_true",
+        help="Save a standalone heldout_accuracy.png for a CIFAR-10 two-class run.",
+    )
+    args = parser.parse_args()
+    if args.heldout_accuracy_only and (
+        args.task != "cifar10_two_class" or args.evaluation_kind == "legacy_full_train"
+    ):
+        parser.error("--heldout-accuracy-only requires a CIFAR-10 two-class run with held-out evaluation")
+    return args
 
 
 def read_csv(path: Path) -> List[Dict[str, str]]:
@@ -100,6 +109,7 @@ def main() -> None:
     )
     legacy_evaluation = evaluation_kind == "legacy_full_train"
     mnist_heldout = args.task == "mnist" and not legacy_evaluation
+    accuracy_only = args.heldout_accuracy_only
     output_name = "multiseed_legacy_plot" if legacy_evaluation else "multiseed_plot"
     output_dir = args.output_dir or input_dir / output_name
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -118,12 +128,14 @@ def main() -> None:
         seed_dir = input_dir / f"seed_{seed:02d}"
         curves_path = seed_dir / "curves.csv"
         summary_path = seed_dir / "summary.json"
-        if not curves_path.is_file() or not summary_path.is_file():
+        if not curves_path.is_file() or (not accuracy_only and not summary_path.is_file()):
             raise FileNotFoundError(f"Missing completed run output in {seed_dir}")
         rows = read_csv(curves_path)
         for row in rows:
             row["seed"] = str(seed)
         curve_rows.extend(rows)
+        if accuracy_only:
+            continue
         for result in json.loads(summary_path.read_text()):
             summary_row = {
                 "seed": seed,
@@ -135,12 +147,20 @@ def main() -> None:
             summary_row[f"{evaluation_kind}_accuracy"] = result["final_heldout_accuracy"]
             summary_rows.append(summary_row)
 
-    write_csv(output_dir / "summary_by_seed.csv", summary_rows)
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(2, 2, figsize=(14, 9), sharex=False, constrained_layout=True)
-    if mnist_heldout:
-        axes[1, 1].sharey(axes[1, 0])
+    if accuracy_only:
+        fig, ax = plt.subplots(figsize=(8, 4.5), constrained_layout=True)
+        panels = [(ax, (
+            "heldout_accuracy", "Held out accuracy of ResNet-18 on 2 classes", "Held-out accuracy",
+        ))]
+    else:
+        write_csv(output_dir / "summary_by_seed.csv", summary_rows)
+        fig, axes = plt.subplots(2, 2, figsize=(14, 9), constrained_layout=True)
+        if mnist_heldout:
+            axes[1, 1].sharey(axes[1, 0])
+        panels = zip(axes.flat, metrics)
+    if mnist_heldout or accuracy_only:
         labels = ("Warm: half-fit phase", "Warm: full-fit phase", "Cold: full-fit phase")
     else:
         labels = (
@@ -148,7 +168,7 @@ def main() -> None:
             "Warm: full-data phase",
             "Cold: full-data from scratch (aligned at 350)",
         )
-    for ax, (metric, title, ylabel) in zip(axes.flat, metrics):
+    for ax, (metric, title, ylabel) in panels:
         for (method, stage, color, linestyle), label in zip(SERIES, labels):
             x, mean, std = aggregate_curve(curve_rows, metric, method, stage, args.seeds)
             ax.plot(x, mean, color=color, linestyle=linestyle, linewidth=1.25, label=label)
@@ -165,11 +185,18 @@ def main() -> None:
         ax.set_xlim(0, 700)
         if "accuracy" in metric:
             ax.set_ylim(-0.02, 1.02)
-        if mnist_heldout:
+        if mnist_heldout or accuracy_only:
             ax.grid(False, which="both")
         else:
             ax.grid(alpha=0.25)
         ax.legend()
+
+    if accuracy_only:
+        plot_path = output_dir / "heldout_accuracy.png"
+        fig.savefig(plot_path, dpi=180)
+        plt.close(fig)
+        print(f"plot={plot_path.resolve()}")
+        return
 
     if args.task == "cifar10_two_class":
         config_path = input_dir / "seed_00" / "run_config.json"
