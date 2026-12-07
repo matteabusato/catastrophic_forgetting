@@ -13,15 +13,15 @@ import numpy as np
 
 
 METRICS = (
-    ("train_monitor_cross_entropy", "Training-monitor cross-entropy", "Cross-entropy"),
+    ("train_monitor_cross_entropy", "Training cross-entropy", "Cross-entropy"),
     ("validation_cross_entropy", "Validation cross-entropy", "Cross-entropy"),
     ("validation_perplexity", "Validation perplexity", "Perplexity"),
     ("validation_token_accuracy", "Validation token accuracy", "Accuracy"),
 )
 SERIES = (
-    ("warm_start", "half_data", "#78A9D1", "Warm: half-data phase", "--"),
-    ("warm_start", "full_data", "#2166AC", "Warm: full-data phase", "-"),
-    ("cold_start", "full_data", "#E87500", "Cold: full-data (aligned at transition)", "-"),
+    ("warm_start", "half_data", "#78A9D1", "Warm: half-fit phase", "--"),
+    ("warm_start", "full_data", "#2166AC", "Warm: full-fit phase", "-"),
+    ("cold_start", "full_data", "#E87500", "Cold: full-fit phase", "-"),
 )
 
 
@@ -32,6 +32,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seeds", nargs="+", type=int, default=None,
                         help="Defaults to all seed_XX directories containing summaries")
     parser.add_argument("--output-dir", type=Path, default=None)
+    parser.add_argument("--x-max", type=int, help="Show optimizer updates from 0 to this value.")
     return parser.parse_args()
 
 
@@ -150,16 +151,14 @@ def main() -> None:
         ax.set_title(title)
         ax.set_xlabel("Optimizer updates (cold curve shifted to transition)")
         ax.set_ylabel(ylabel)
-        ax.grid(alpha=0.25)
+        if args.x_max is not None:
+            ax.set_xlim(0, args.x_max)
+        ax.grid(False, which="both")
         ax.legend(fontsize=8)
         if metric == "validation_token_accuracy":
             ax.set_ylim(0.0, 1.0)
 
-    fig.suptitle(
-        f"Small decoder Transformer on WikiText-2 ({len(seeds)} seed(s))\n"
-        "Shaded bands show ±1 standard deviation across seeds; validation is held out",
-        fontsize=14,
-    )
+    fig.suptitle("Small decoder transformer on WikiText-2", fontsize=14)
     plot_path = output_dir / "multiseed_metrics.png"
     fig.savefig(plot_path, dpi=180)
     plt.close(fig)
