@@ -425,17 +425,27 @@ def plot_curves(
         print("matplotlib is unavailable; CSV metrics were saved without a plot.", flush=True)
         return
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), constrained_layout=True)
     series = [
         ("half_only", "Warm: half-fit phase", "#78A9D1", "--"),
         ("warm_continued", "Warm: full-fit phase", "#165A91", "-"),
         ("cold_start", "Cold: full-fit phase", "#E87500", "-"),
     ]
     if include_lr_rewarm:
+        fig = plt.figure(figsize=(12, 6.5), constrained_layout=True)
+        grid = fig.add_gridspec(2, 2, height_ratios=(2, 1))
+        axes = (fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1]))
+        lr_ax = fig.add_subplot(grid[1, :], sharex=axes[0])
+        rewarm_rows = [
+            row for row in rows
+            if row["method"] == "lr_rewarm"
+            and EPOCHS_PER_WARM_STAGE < int(row["epoch"]) <= PLOT_X_MAX
+        ]
         series.insert(
             2,
-            ("lr_rewarm", "Warm start + LR rewarming", "#2A9D8F", "-"),
+            ("lr_rewarm", "Warm: full-fit lr rewarming", "#2A9D8F", "-"),
         )
+    else:
+        fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), constrained_layout=True)
     for ax, metric, title, ylabel in (
         (axes[0], "train_accuracy", "Training accuracy", "Accuracy"),
         (axes[1], "heldout_accuracy", "Held-out accuracy", "Accuracy"),
@@ -450,11 +460,7 @@ def plot_curves(
                     r for r in rows if r["method"] == "warm_start" and r["stage"] == "full_data"
                 ]
             elif series_name == "lr_rewarm":
-                method_rows = [
-                    r for r in rows
-                    if r["method"] == "lr_rewarm"
-                    and EPOCHS_PER_WARM_STAGE < int(r["epoch"]) <= PLOT_X_MAX
-                ]
+                method_rows = rewarm_rows
             else:
                 method_rows = [r for r in rows if r["method"] == "cold_start"]
             by_seed: Dict[int, Dict[int, float]] = {}
@@ -488,9 +494,26 @@ def plot_curves(
         ax.set_ylim(-0.05, 1.05)
         ax.set_ylabel(ylabel)
         ax.set_title(title)
-        ax.grid(False)
+        ax.grid(False, which="both")
         ax.legend(loc="lower right")
-    fig.suptitle("Generalization gap - CIFAR 10 ResNet-18")
+    if include_lr_rewarm:
+        rates_by_epoch: Dict[int, List[float]] = {}
+        for row in rewarm_rows:
+            rates_by_epoch.setdefault(int(row["epoch"]), []).append(float(row["learning_rate"]))
+        epochs = sorted(rates_by_epoch)
+        rates = [sum(rates_by_epoch[epoch]) / len(rates_by_epoch[epoch]) for epoch in epochs]
+        # Each CSV epoch records the rate used over the preceding one-epoch interval.
+        lr_ax.step(
+            [0, EPOCHS_PER_WARM_STAGE, *epochs],
+            [LEARNING_RATE, LEARNING_RATE, *rates],
+            where="pre", color="red",
+        )
+        lr_ax.set_xlabel("Epoch")
+        lr_ax.set_ylabel("Learning rate")
+        lr_ax.grid(False, which="both")
+        fig.suptitle("Generalization gap under lr rewarming")
+    else:
+        fig.suptitle("Generalization gap - CIFAR 10 ResNet-18")
     output_name = (
         "figure1_replication_with_lr_rewarm.png"
         if include_lr_rewarm
