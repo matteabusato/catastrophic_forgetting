@@ -19,6 +19,7 @@ METRICS = (
     ("synthetic_heldout_loss", "Synthetic held-out cross-entropy", "Cross-entropy"),
 )
 PHASE_EPOCHS = 350
+PLOT_MAX_EPOCH = 700
 
 
 def parse_args() -> argparse.Namespace:
@@ -101,28 +102,20 @@ def main() -> None:
             })
     write_csv(output_dir / "summary_across_seeds.csv", across_seed_rows)
 
-    title = "CIFAR-2 full empirical Gaussian: ResNet-18"
-    config_path = args.input_dir / "data" / "generator_config.json"
-    if config_path.is_file():
-        config = json.loads(config_path.read_text())
-        class_names = config.get("class_names")
-        if isinstance(class_names, list) and len(class_names) == 2:
-            title = (
-                f"CIFAR-2 full empirical Gaussian ({class_names[0]} vs {class_names[1]}): "
-                "ResNet-18"
-            )
-
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9), sharex=False, constrained_layout=True)
+    axes[1, 1].sharey(axes[1, 0])
     series = (
-        ("warm_start", "half_data", "#78A9D1", "Warm: half-data phase", "--"),
-        ("warm_start", "full_data", "#2166AC", "Warm: full-data phase", "-"),
-        ("cold_start", "full_data", "#E87500", "Cold: full-data from scratch (aligned at 350)", "-"),
+        ("warm_start", "half_data", "#78A9D1", "Warm: half-fit phase", "--"),
+        ("warm_start", "full_data", "#2166AC", "Warm: full-fit phase", "-"),
+        ("cold_start", "full_data", "#E87500", "Cold: full-fit phase", "-"),
     )
     for ax, (metric, title, ylabel) in zip(axes.flat, METRICS):
         for method, stage, color, label, linestyle in series:
             x, mean, std = aggregate_curve(all_rows, metric, method, args.seeds, stage)
+            visible = x <= PLOT_MAX_EPOCH
+            x, mean, std = x[visible], mean[visible], std[visible]
             ax.plot(x, mean, color=color, label=label, linestyle=linestyle, linewidth=1.25)
             if "accuracy" in metric:
                 low, high = np.maximum(0, mean - std), np.minimum(1, mean + std)
@@ -133,12 +126,12 @@ def main() -> None:
         ax.set_title(title)
         ax.set_xlabel("Epochs")
         ax.set_ylabel(ylabel)
-        ax.set_xlim(0, PHASE_EPOCHS + 700)
+        ax.set_xlim(0, PLOT_MAX_EPOCH)
         if "accuracy" in metric:
             ax.set_ylim(-0.02, 1.02)
-        ax.grid(alpha=0.25)
+        ax.grid(False, which="both")
         ax.legend()
-    fig.suptitle(title)
+    fig.suptitle("ResNet-18 on 2 synthetic classes")
     plot_path = output_dir / "multiseed_metrics.png"
     fig.savefig(plot_path, dpi=180)
     plt.close(fig)
