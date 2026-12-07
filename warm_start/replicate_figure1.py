@@ -399,10 +399,19 @@ def write_summary(output_dir: Path, all_rows: List[Dict[str, object]]) -> None:
 
 def load_lr_rewarm_rows(output_dir: Path) -> List[Dict[str, object]]:
     rows: List[Dict[str, object]] = []
-    curves_path = output_dir / "seed_00" / "lr_rewarm" / "curves.csv"
-    with curves_path.open(newline="") as handle:
-        for source_row in csv.DictReader(handle):
-            rows.append({**source_row, "seed": 0, "method": "lr_rewarm", "stage": "full_data"})
+    for seed in range(NUM_SEEDS):
+        curves_path = output_dir / f"seed_{seed:02d}" / "lr_rewarm" / "curves.csv"
+        if not curves_path.is_file():
+            raise FileNotFoundError(
+                f"Missing saved LR-rewarm curves for seed {seed}: {curves_path}"
+            )
+        with curves_path.open(newline="") as handle:
+            for source_row in csv.DictReader(handle):
+                row: Dict[str, object] = dict(source_row)
+                row["method"] = "lr_rewarm"
+                row["stage"] = "full_data"
+                row["epoch"] = int(source_row["epoch"])
+                rows.append(row)
     return rows
 
 
@@ -417,7 +426,7 @@ def load_long_run_warm_rows(output_dir: Path) -> List[Dict[str, object]]:
         for source_row in csv.DictReader(handle):
             epoch = EPOCHS_PER_WARM_STAGE + int(source_row["full_data_epoch"])
             if epoch in expected_epochs:
-                rows.append({**source_row, "seed": 0, "method": "warm_start",
+                rows.append({**source_row, "seed": 0, "method": "long_run_warm",
                              "stage": "full_data", "epoch": epoch})
                 missing_epochs.discard(epoch)
     if missing_epochs:
@@ -446,14 +455,17 @@ def plot_curves(
         ("cold_start", "Cold: full-fit phase", "#E87500", "-"),
     ]
     if include_lr_rewarm:
-        rows = [row for row in rows if int(row["seed"]) == 0]
         fig = plt.figure(figsize=(12, 6.5), constrained_layout=True)
         grid = fig.add_gridspec(2, 2, height_ratios=(2, 1))
         axes = (fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1]))
         lr_ax = fig.add_subplot(grid[1, :], sharex=axes[0])
-        rewarm_rows = sorted(
-            (row for row in rows if row["method"] == "lr_rewarm"
-             and EPOCHS_PER_WARM_STAGE < int(row["epoch"]) <= plot_x_max),
+        rewarm_rows = [
+            row for row in rows
+            if row["method"] == "lr_rewarm"
+            and EPOCHS_PER_WARM_STAGE < int(row["epoch"]) <= plot_x_max
+        ]
+        warm_seed0_rows = sorted(
+            (row for row in rows if row["method"] == "long_run_warm"),
             key=lambda row: int(row["epoch"]),
         )
         series.insert(
@@ -490,18 +502,21 @@ def plot_curves(
                 [[by_seed[seed][epoch] for epoch in common_epochs] for seed in sorted(by_seed)]
             )
             mean = values.mean(axis=0)
+            std = values.std(axis=0, ddof=1) if values.shape[0] > 1 else np.zeros_like(mean)
             if series_name in ("warm_continued", "cold_start"):
                 common_epochs = [epoch + EPOCHS_PER_WARM_STAGE for epoch in common_epochs]
-            ax.plot(common_epochs, mean, color=color, linestyle=linestyle, label=label)
-            if values.shape[0] > 1:
-                std = values.std(axis=0, ddof=1)
-                ax.fill_between(
-                    common_epochs,
-                    np.maximum(0.0, mean - std),
-                    np.minimum(1.0, mean + std),
-                    color=color,
-                    alpha=0.18,
-                )
+            line_epochs, line_values = common_epochs, mean
+            if include_lr_rewarm and series_name == "warm_continued":
+                line_epochs = common_epochs + [int(row["epoch"]) for row in warm_seed0_rows]
+                line_values = np.concatenate((mean, [float(row[metric]) for row in warm_seed0_rows]))
+            ax.plot(line_epochs, line_values, color=color, linestyle=linestyle, label=label)
+            ax.fill_between(
+                common_epochs,
+                np.maximum(0.0, mean - std),
+                np.minimum(1.0, mean + std),
+                color=color,
+                alpha=0.18,
+            )
         ax.axvline(
             EPOCHS_PER_WARM_STAGE, color="0.5", linestyle="--", linewidth=1.3
         )
@@ -514,8 +529,11 @@ def plot_curves(
         ax.grid(False, which="both")
         ax.legend(loc="lower right")
     if include_lr_rewarm:
-        epochs = [int(row["epoch"]) for row in rewarm_rows]
-        rates = [float(row["learning_rate"]) for row in rewarm_rows]
+        rates_by_epoch: Dict[int, List[float]] = {}
+        for row in rewarm_rows:
+            rates_by_epoch.setdefault(int(row["epoch"]), []).append(float(row["learning_rate"]))
+        epochs = sorted(rates_by_epoch)
+        rates = [sum(rates_by_epoch[epoch]) / len(rates_by_epoch[epoch]) for epoch in epochs]
         # Each CSV epoch records the rate used over the preceding one-epoch interval.
         lr_ax.step(
             [0, EPOCHS_PER_WARM_STAGE, *epochs],
@@ -541,8 +559,7 @@ def main() -> None:
     args = parse_args()
     if args.plot_only:
         all_rows: List[Dict[str, object]] = []
-        seeds = (0,) if args.include_lr_rewarm else range(NUM_SEEDS)
-        for seed in seeds:
+        for seed in range(NUM_SEEDS):
             curves_path = args.output_dir / f"seed_{seed:02d}" / "curves.csv"
             if not curves_path.is_file():
                 raise FileNotFoundError(
