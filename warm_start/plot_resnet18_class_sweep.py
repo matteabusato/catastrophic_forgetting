@@ -24,7 +24,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--allow-incomplete", action="store_true",
-        help="Plot available seed pairs and display the sample size at each class count.",
+        help="Plot available seed pairs and mark the sweep as partial.",
     )
     args = parser.parse_args()
 
@@ -102,11 +102,10 @@ def main() -> None:
         )
     ax.set(
         xticks=CLASS_COUNTS,
-        xticklabels=[f"{count}\n(n={len(groups[count])})" for count in CLASS_COUNTS],
         xlabel="Number of CIFAR-10 classes",
-        ylabel="Cold − warm held-out accuracy (percentage points)",
+        ylabel="Generalization gap in percentage points",
         title="CIFAR ResNet-18" + (" · partial sweep" if missing else ""),
-        xlim=(1.5, 10.5),
+        xlim=(10.5, 1.5),
     )
     ax.legend(frameon=False)
     plot_path = output_dir / "heldout_accuracy_gap.png"
