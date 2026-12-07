@@ -18,9 +18,9 @@ CIFAR_CLASS_NAMES = (
     "dog", "frog", "horse", "ship", "truck",
 )
 SERIES = (
-    ("warm_start", "half_data", "#78A9D1", "Warm: half-data phase", "--"),
-    ("warm_start", "full_data", "#2166AC", "Warm: full-data phase", "-"),
-    ("cold_start", "full_data", "#E87500", "Cold: full-data from scratch (aligned at 350)", "-"),
+    ("warm_start", "half_data", "#78A9D1", "--"),
+    ("warm_start", "full_data", "#2166AC", "-"),
+    ("cold_start", "full_data", "#E87500", "-"),
 )
 
 
@@ -99,6 +99,7 @@ def main() -> None:
         "legacy_full_train" if args.task == "mnist" else "heldout"
     )
     legacy_evaluation = evaluation_kind == "legacy_full_train"
+    mnist_heldout = args.task == "mnist" and not legacy_evaluation
     output_name = "multiseed_legacy_plot" if legacy_evaluation else "multiseed_plot"
     output_dir = args.output_dir or input_dir / output_name
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -138,8 +139,17 @@ def main() -> None:
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9), sharex=False, constrained_layout=True)
+    if mnist_heldout:
+        axes[1, 1].sharey(axes[1, 0])
+        labels = ("Warm: half-fit phase", "Warm: full-fit phase", "Cold: full-fit phase")
+    else:
+        labels = (
+            "Warm: half-data phase",
+            "Warm: full-data phase",
+            "Cold: full-data from scratch (aligned at 350)",
+        )
     for ax, (metric, title, ylabel) in zip(axes.flat, metrics):
-        for method, stage, color, label, linestyle in SERIES:
+        for (method, stage, color, linestyle), label in zip(SERIES, labels):
             x, mean, std = aggregate_curve(curve_rows, metric, method, stage, args.seeds)
             ax.plot(x, mean, color=color, linestyle=linestyle, linewidth=1.25, label=label)
             if "accuracy" in metric:
@@ -155,7 +165,10 @@ def main() -> None:
         ax.set_xlim(0, 700)
         if "accuracy" in metric:
             ax.set_ylim(-0.02, 1.02)
-        ax.grid(alpha=0.25)
+        if mnist_heldout:
+            ax.grid(False, which="both")
+        else:
+            ax.grid(alpha=0.25)
         ax.legend()
 
     if args.task == "cifar10_two_class":
@@ -177,7 +190,10 @@ def main() -> None:
         "Evaluation panels use the full training set; they are not held-out metrics"
         if legacy_evaluation else "Evaluation panels use the reserved held-out split"
     )
-    fig.suptitle(f"ResNet-18 on {title_task}: five seeds\n{subtitle}")
+    if mnist_heldout:
+        fig.suptitle("ResNet-18 on MNIST")
+    else:
+        fig.suptitle(f"ResNet-18 on {title_task}: five seeds\n{subtitle}")
     plot_path = output_dir / "multiseed_metrics.png"
     fig.savefig(plot_path, dpi=180)
     plt.close(fig)
