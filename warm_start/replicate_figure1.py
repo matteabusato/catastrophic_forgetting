@@ -416,25 +416,24 @@ def load_lr_rewarm_rows(output_dir: Path) -> List[Dict[str, object]]:
 
 
 def load_long_run_warm_rows(output_dir: Path) -> List[Dict[str, object]]:
-    """Read the warm continuation after the original two 350-epoch phases."""
+    """Read seed 0's warm continuation after the original two 350-epoch phases."""
     rows: List[Dict[str, object]] = []
     first_epoch = 2 * EPOCHS_PER_WARM_STAGE + 1
     expected_epochs = set(range(first_epoch, LR_REWARM_PLOT_X_MAX + 1))
-    for seed in range(NUM_SEEDS):
-        curves_path = output_dir / "long_run" / f"seed_{seed:02d}" / "warm_start" / "curves.csv"
-        missing_epochs = expected_epochs.copy()
-        with curves_path.open(newline="") as handle:
-            for source_row in csv.DictReader(handle):
-                epoch = EPOCHS_PER_WARM_STAGE + int(source_row["full_data_epoch"])
-                if epoch in expected_epochs:
-                    rows.append({**source_row, "seed": seed, "method": "warm_start",
-                                 "stage": "full_data", "epoch": epoch})
-                    missing_epochs.discard(epoch)
-        if missing_epochs:
-            raise ValueError(
-                f"{curves_path} is missing {len(missing_epochs)} required warm continuation epochs "
-                f"(first missing total epoch: {min(missing_epochs)})"
-            )
+    curves_path = output_dir / "long_run" / "seed_00" / "warm_start" / "curves.csv"
+    missing_epochs = expected_epochs.copy()
+    with curves_path.open(newline="") as handle:
+        for source_row in csv.DictReader(handle):
+            epoch = EPOCHS_PER_WARM_STAGE + int(source_row["full_data_epoch"])
+            if epoch in expected_epochs:
+                rows.append({**source_row, "seed": 0, "method": "long_run_warm",
+                             "stage": "full_data", "epoch": epoch})
+                missing_epochs.discard(epoch)
+    if missing_epochs:
+        raise ValueError(
+            f"{curves_path} is missing {len(missing_epochs)} required warm continuation epochs "
+            f"(first missing total epoch: {min(missing_epochs)})"
+        )
     return rows
 
 
@@ -465,6 +464,13 @@ def plot_curves(
             if row["method"] == "lr_rewarm"
             and EPOCHS_PER_WARM_STAGE < int(row["epoch"]) <= plot_x_max
         ]
+        warm_seed0_rows = sorted(
+            (row for row in rows if row["method"] == "long_run_warm" or (
+                row["method"] == "warm_start" and row["stage"] == "full_data"
+                and int(row["seed"]) == 0 and int(row["epoch"]) == 2 * EPOCHS_PER_WARM_STAGE
+            )),
+            key=lambda row: int(row["epoch"]),
+        )
         series.insert(
             2,
             ("lr_rewarm", "Warm: full-fit lr rewarming", "#2A9D8F", "-"),
@@ -510,6 +516,12 @@ def plot_curves(
                 color=color,
                 alpha=0.18,
             )
+        if include_lr_rewarm:
+            ax.plot(
+                [int(row["epoch"]) for row in warm_seed0_rows],
+                [float(row[metric]) for row in warm_seed0_rows],
+                color="#165A91", linestyle="--",
+            )
         ax.axvline(
             EPOCHS_PER_WARM_STAGE, color="0.5", linestyle="--", linewidth=1.3
         )
@@ -522,6 +534,8 @@ def plot_curves(
         ax.grid(False, which="both")
         ax.legend(loc="lower right")
     if include_lr_rewarm:
+        axes[0].text(0.02, 0.03, "Dark blue dashed: seed 0 continuation",
+                     transform=axes[0].transAxes, fontsize=9)
         rates_by_epoch: Dict[int, List[float]] = {}
         for row in rewarm_rows:
             rates_by_epoch.setdefault(int(row["epoch"]), []).append(float(row["learning_rate"]))
