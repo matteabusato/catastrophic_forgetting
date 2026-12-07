@@ -111,6 +111,8 @@ def run_experiment(
     script_path: str,
     *,
     class_subset_model_factory: Callable[[int], nn.Module] | None = None,
+    class_sweep_counts: tuple[int, ...] = (),
+    cold_sampler_seed_offset: int = 402,
 ) -> None:
     script_dir = Path(script_path).resolve().parent
     parser = argparse.ArgumentParser(
@@ -131,7 +133,12 @@ def run_experiment(
         "--skip-checkpoints", action="store_true",
         help="Write metrics and run configuration without saving model weights.",
     )
-    if class_subset_model_factory is not None:
+    if class_sweep_counts:
+        parser.add_argument(
+            "--class-count", required=True, type=int, choices=class_sweep_counts,
+            help="Use this many classes from the seed's random CIFAR-10 class ordering.",
+        )
+    elif class_subset_model_factory is not None:
         parser.add_argument(
             "--class-ids", nargs="+", type=int, choices=range(10),
             help="Keep these CIFAR-10 classes in the original seeded splits.",
@@ -142,17 +149,25 @@ def run_experiment(
 
     class_ids = getattr(args, "class_ids", None)
     output_root = script_dir / "outputs" / "architecture_study" / architecture
+    if class_sweep_counts:
+        # Use a separate RNG from the data split. This offset gives five
+        # distinct subsets at each reduced sweep count for seeds 0 through 4.
+        class_order = np.random.RandomState(args.seed + 504).permutation(10).tolist()
+        class_ids = class_order[:args.class_count]
     if class_ids is not None:
         if len(class_ids) < 2 or len(set(class_ids)) != len(class_ids):
             parser.error("--class-ids requires at least two distinct class IDs")
         class_ids.sort()
         model_factory = partial(class_subset_model_factory, len(class_ids))
         model_config = {**model_config, "output_classes": len(class_ids)}
-        class_tag = "_".join(str(class_id) for class_id in class_ids)
-        output_root = output_root / "class_subsets" / class_tag
+        if class_sweep_counts:
+            output_root = output_root / "class_sweep" / f"classes_{args.class_count}"
+        else:
+            class_tag = "_".join(str(class_id) for class_id in class_ids)
+            output_root = output_root / "class_subsets" / class_tag
 
     output_dir = args.output_dir or output_root / f"seed_{args.seed:02d}"
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=not class_sweep_counts)
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "4")))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     seed_everything(args.seed)
@@ -213,6 +228,9 @@ def run_experiment(
         run_config["cifar10_class_names_in_output_label_order"] = [
             trainset.classes[class_id] for class_id in class_ids
         ]
+    if class_sweep_counts:
+        run_config["cifar10_class_order"] = class_order
+        run_config["cold_full_sampler_seed"] = args.seed + cold_sampler_seed_offset
     (output_dir / "run_config.json").write_text(json.dumps(run_config, indent=2))
 
     curve_path = output_dir / "curves.csv"
@@ -339,12 +357,14 @@ def run_experiment(
             "fit_reached_100_percent": warm_train_final[1] >= 1.0,
         }
 
-        # Cold arm: full-data epochs with a paired minibatch ordering.
+        # Cold arm: fresh weights and a seeded full-data loader.
         seed_everything(args.seed + 202)
         cold_model = model_factory().to(device)
         cold_start_time = time.time()
         cold_updates = 0
-        cold_loader = make_loader(trainset, fit_indices, args.seed + 402, device)
+        cold_loader = make_loader(
+            trainset, fit_indices, args.seed + cold_sampler_seed_offset, device
+        )
         optimizer = torch.optim.Adam(
             cold_model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY
         )
@@ -373,5 +393,7 @@ def run_experiment(
     summary["warm_minus_cold_heldout_loss"] = (
         summary["warm_final"]["heldout_loss"] - summary["cold_final"]["heldout_loss"]
     )
-    (output_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+    summary_temp = output_dir / "summary.json.tmp"
+    summary_temp.write_text(json.dumps(summary, indent=2))
+    summary_temp.replace(output_dir / "summary.json")
     print(f"summary={json.dumps(summary, sort_keys=True)}", flush=True)
