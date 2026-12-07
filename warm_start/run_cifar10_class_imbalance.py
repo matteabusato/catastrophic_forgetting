@@ -18,12 +18,13 @@ from replicate_figure1 import (
     EPOCHS_PER_WARM_STAGE,
     FIRST_STAGE_FRACTION,
     FIT_FRACTION_OF_CIFAR_TRAIN,
+    LEARNING_RATE,
     NORMALIZE_MEAN,
     NORMALIZE_STD,
     NUM_SEEDS,
     ResNet,
+    WEIGHT_DECAY,
     make_loader,
-    make_optimizer,
     protocol_metadata,
     seed_everything,
 )
@@ -190,13 +191,10 @@ def plot_curves(output_dir: Path) -> None:
         plt.close(fig)
 
 
-def main() -> None:
-    args = parse_args()
-    output_dir = args.output_dir
-    if args.plot_only:
-        plot_curves(output_dir)
-        return
-
+def run_experiment(
+    *, seed: int, data_root: Path, output_dir: Path, multipliers: dict[str, float],
+    learning_rate: float = LEARNING_RATE,
+) -> None:
     curves_path = output_dir / "curves.csv"
     if curves_path.exists():
         raise SystemExit(
@@ -209,20 +207,20 @@ def main() -> None:
         transforms.ToTensor(),
         transforms.Normalize(NORMALIZE_MEAN, NORMALIZE_STD),
     ])
-    dataset = datasets.CIFAR10(root=str(args.data_root), train=True, download=True, transform=transform)
+    dataset = datasets.CIFAR10(root=str(data_root), train=True, download=True, transform=transform)
     targets = np.asarray(dataset.targets)
-    fit, heldout, warmup = make_splits(targets, args.seed, args.multipliers)
+    fit, heldout, warmup = make_splits(targets, seed, multipliers)
     if not len(warmup):
         raise SystemExit("The requested multipliers produce an empty warm-up split after rounding down.")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    seed = args.seed
     config = {
         **protocol_metadata(),
         "seed": seed,
+        "learning_rate": learning_rate,
         "warm_stage_epochs": EPOCHS_PER_WARM_STAGE,
         "cold_epochs": EPOCHS_PER_WARM_STAGE,
-        "warmup_multipliers": args.multipliers,
+        "warmup_multipliers": multipliers,
         "warmup_examples": len(warmup),
         "baseline_warmup_fraction_per_class": FIRST_STAGE_FRACTION,
         "first_stage_fraction_of_fit_split": len(warmup) / len(fit),
@@ -234,7 +232,10 @@ def main() -> None:
     heldout_loader = make_loader(dataset, heldout.tolist(), seed + 301, device)
     with curves_path.open("x", newline="") as handle:
         (output_dir / "run_config.json").write_text(json.dumps(config, indent=2) + "\n")
-        print(f"device={device} warmup_class_counts={config['class_counts']['warmup']}", flush=True)
+        print(
+            f"device={device} lr={learning_rate:g} warmup_class_counts={config['class_counts']['warmup']}",
+            flush=True,
+        )
         writer = None
         for method, init_seed, phases in (
             ("warm", seed + 101, (("warmup", warmup, seed + 401), ("full", fit, seed + 402))),
@@ -245,7 +246,7 @@ def main() -> None:
             for stage, indices, sampler_seed in phases:
                 loader = make_loader(dataset, indices.tolist(), sampler_seed, device)
                 # Fresh Adam at the warm-to-full transition, as in Figure 1.
-                optimizer = make_optimizer(model)
+                optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=WEIGHT_DECAY)
                 for row in train_phase(
                     model, optimizer, loader, heldout_loader, device, seed, (method, stage)
                 ):
@@ -262,6 +263,17 @@ def main() -> None:
 
     plot_curves(output_dir)
     print(f"outputs={output_dir.resolve()}", flush=True)
+
+
+def main() -> None:
+    args = parse_args()
+    if args.plot_only:
+        plot_curves(args.output_dir)
+        return
+    run_experiment(
+        seed=args.seed, data_root=args.data_root, output_dir=args.output_dir,
+        multipliers=args.multipliers,
+    )
 
 
 if __name__ == "__main__":
