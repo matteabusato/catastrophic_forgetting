@@ -34,6 +34,7 @@ FIT_FRACTION_OF_CIFAR_TRAIN = 2.0 / 3.0
 EPOCHS_PER_WARM_STAGE = 350
 COLD_EPOCHS = 700
 PLOT_X_MAX = 700
+LR_REWARM_PLOT_X_MAX = 1050
 BATCH_SIZE = 128
 LEARNING_RATE = 1e-3
 WEIGHT_DECAY = 0.0
@@ -425,6 +426,7 @@ def plot_curves(
         print("matplotlib is unavailable; CSV metrics were saved without a plot.", flush=True)
         return
 
+    plot_x_max = LR_REWARM_PLOT_X_MAX if include_lr_rewarm else PLOT_X_MAX
     series = [
         ("half_only", "Warm: half-fit phase", "#78A9D1", "--"),
         ("warm_continued", "Warm: full-fit phase", "#165A91", "-"),
@@ -438,7 +440,7 @@ def plot_curves(
         rewarm_rows = [
             row for row in rows
             if row["method"] == "lr_rewarm"
-            and EPOCHS_PER_WARM_STAGE < int(row["epoch"]) <= PLOT_X_MAX
+            and EPOCHS_PER_WARM_STAGE < int(row["epoch"]) <= plot_x_max
         ]
         series.insert(
             2,
@@ -489,7 +491,7 @@ def plot_curves(
             EPOCHS_PER_WARM_STAGE, color="0.5", linestyle="--", linewidth=1.3
         )
         ax.set_xlabel("Epoch")
-        ax.set_xlim(0, PLOT_X_MAX)
+        ax.set_xlim(0, plot_x_max)
         ax.set_yticks(np.linspace(0.0, 1.0, 6))
         ax.set_ylim(-0.05, 1.05)
         ax.set_ylabel(ylabel)
