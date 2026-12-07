@@ -82,7 +82,7 @@ def main() -> None:
     fig, ax = plt.subplots(figsize=(7, 4.5), constrained_layout=True)
     ax.axhline(0, color="0.5", linewidth=1)
     ax.scatter(
-        [row["classes"] + 0.12 * (row["seed"] - 2) for row in rows],
+        [row["classes"] for row in rows],
         [row[GAP] for row in rows],
         color="#77a6ba", label="Seed pair",
     )
