@@ -45,6 +45,8 @@ This writes `warm_start/outputs/figure1_replication_with_lr_rewarm.png` and
 requires `outputs/seed_XX/lr_rewarm/curves.csv` for all five seeds. The plot
 shows the full rewarming continuation at epochs 351–1050 and the learning-rate
 schedule, including the baseline rate during the first 350 epochs.
+The warm full-fit curve uses `outputs/long_run/seed_XX/warm_start/curves.csv`
+for epochs 701–1050, continuing the original warm curve at epoch 700.
 
 ## Synthetic class-Gaussian CIFAR experiment
 

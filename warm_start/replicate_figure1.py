@@ -415,6 +415,29 @@ def load_lr_rewarm_rows(output_dir: Path) -> List[Dict[str, object]]:
     return rows
 
 
+def load_long_run_warm_rows(output_dir: Path) -> List[Dict[str, object]]:
+    """Read the warm continuation after the original two 350-epoch phases."""
+    rows: List[Dict[str, object]] = []
+    first_epoch = 2 * EPOCHS_PER_WARM_STAGE + 1
+    expected_epochs = set(range(first_epoch, LR_REWARM_PLOT_X_MAX + 1))
+    for seed in range(NUM_SEEDS):
+        curves_path = output_dir / "long_run" / f"seed_{seed:02d}" / "warm_start" / "curves.csv"
+        missing_epochs = expected_epochs.copy()
+        with curves_path.open(newline="") as handle:
+            for source_row in csv.DictReader(handle):
+                epoch = EPOCHS_PER_WARM_STAGE + int(source_row["full_data_epoch"])
+                if epoch in expected_epochs:
+                    rows.append({**source_row, "seed": seed, "method": "warm_start",
+                                 "stage": "full_data", "epoch": epoch})
+                    missing_epochs.discard(epoch)
+        if missing_epochs:
+            raise ValueError(
+                f"{curves_path} is missing {len(missing_epochs)} required warm continuation epochs "
+                f"(first missing total epoch: {min(missing_epochs)})"
+            )
+    return rows
+
+
 def plot_curves(
     output_dir: Path,
     rows: List[Dict[str, object]],
@@ -539,6 +562,7 @@ def main() -> None:
                 all_rows.extend(csv.DictReader(handle))
         if args.include_lr_rewarm:
             all_rows.extend(load_lr_rewarm_rows(args.output_dir))
+            all_rows.extend(load_long_run_warm_rows(args.output_dir))
         plot_curves(args.output_dir, all_rows, args.include_lr_rewarm)
         output_name = (
             "figure1_replication_with_lr_rewarm.png"
@@ -572,6 +596,7 @@ def main() -> None:
         write_summary(args.output_dir, all_rows)
     if args.include_lr_rewarm:
         all_rows.extend(load_lr_rewarm_rows(args.output_dir))
+        all_rows.extend(load_long_run_warm_rows(args.output_dir))
     plot_curves(args.output_dir, all_rows, args.include_lr_rewarm)
     print(f"outputs={args.output_dir.resolve()}", flush=True)
 
