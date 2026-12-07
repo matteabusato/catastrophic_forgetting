@@ -34,20 +34,19 @@ Regenerate the plot from existing curves without rerunning training with
 x-axis ends at epoch 700. The remaining shifted cold trajectory lies beyond
 the displayed range.
 
-To make the same multi-seed plot with the saved LR-rewarming curves included,
-run:
+To plot seed 0 with the saved LR-rewarming curves, run:
 
 ```bash
 python warm_start/replicate_figure1.py --plot-only --include-lr-rewarm
 ```
 
 This writes `warm_start/outputs/figure1_replication_with_lr_rewarm.png` and
-requires `outputs/seed_XX/lr_rewarm/curves.csv` for all five seeds. The plot
+requires `outputs/seed_00/lr_rewarm/curves.csv`. The plot
 shows the full rewarming continuation at epochs 351–1050 and the learning-rate
 schedule, including the baseline rate during the first 350 epochs.
-The warm full-fit curve shows the five-seed average through epoch 700. The
-dashed dark-blue line shows seed 0's continuation from epoch 700, with epochs
-701–1050 loaded from `outputs/long_run/seed_00/warm_start/curves.csv`.
+All curves use seed 0. The warm full-fit curve combines the original log
+through epoch 700 with epochs 701–1050 from
+`outputs/long_run/seed_00/warm_start/curves.csv`.
 
 ## Synthetic class-Gaussian CIFAR experiment
 
