@@ -102,6 +102,18 @@ def plot_overall(output_dir: Path, results: dict[str, np.ndarray]) -> None:
     plt.close(fig)
 
 
+def plot_condition_overall(output_dir: Path, job: str, label: str, values: np.ndarray) -> None:
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7), constrained_layout=True)
+    for ax, (key, metric_label) in zip(axes.flat, OVERALL):
+        draw_metric(ax, values, key)
+        ax.set_title(metric_label)
+    axes[0, 0].legend(frameon=False, loc="lower right")
+    fig.supxlabel(EPOCH_LABEL)
+    fig.suptitle(f"Overall accuracy and loss · {label}")
+    fig.savefig(output_dir / f"job_{job}_overall_metrics.png", dpi=160)
+    plt.close(fig)
+
+
 def plot_classes(output_dir: Path, job: str, label: str, values: np.ndarray) -> None:
     for split, title in (("train", "Training"), ("heldout", "Held-out")):
         fig, axes = plt.subplots(
@@ -166,6 +178,7 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     plot_overall(output_dir, results)
     for job, label in CONDITIONS:
+        plot_condition_overall(output_dir, job, label, results[job])
         plot_classes(output_dir, job, label, results[job])
     write_endpoints(output_dir / "paired_endpoints.csv", results)
     print(f"Wrote plots and paired endpoints for 4 conditions × 5 seeds to {output_dir.resolve()}")
