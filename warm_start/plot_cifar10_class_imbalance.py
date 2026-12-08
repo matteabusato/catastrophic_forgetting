@@ -35,7 +35,7 @@ METRIC_KEYS = tuple(key for key, _ in OVERALL) + tuple(
     f"{split}_accuracy_{name}" for split in ("train", "heldout") for name in CLASSES
 )
 METRIC_INDEX = {key: index for index, key in enumerate(METRIC_KEYS)}
-EPOCH_LABEL = "Epoch relative to the start of full-fit training"
+EPOCH_LABEL = "Epoch"
 
 
 def load_seed(path: Path, seed: int) -> np.ndarray:
@@ -59,14 +59,12 @@ def load_seed(path: Path, seed: int) -> np.ndarray:
 
 
 def draw_metric(ax, values: np.ndarray, key: str) -> None:
-    accuracy = "accuracy" in key
-    scale = 100 if accuracy else 1
-    series = values[:, :, :, METRIC_INDEX[key]] * scale
-    epochs = np.arange(1, EPOCHS + 1)
+    series = values[:, :, :, METRIC_INDEX[key]]
+    warm_epochs = np.arange(1, 2 * EPOCHS + 1)
     for samples, x, label, color, style in (
         (np.concatenate((series[:, 0], series[:, 1]), axis=1),
-         np.arange(1 - EPOCHS, EPOCHS + 1), "Warm start", "tab:blue", "-"),
-        (series[:, 2], epochs, "Cold start", "tab:orange", "--"),
+         warm_epochs, "Warm start", "tab:blue", "-"),
+        (series[:, 2], warm_epochs[EPOCHS:], "Cold start", "tab:orange", "--"),
     ):
         ax.plot(x, samples.T, color=color, alpha=0.15, linewidth=0.7, linestyle=style)
         valid = np.isfinite(samples)
@@ -77,24 +75,26 @@ def draw_metric(ax, values: np.ndarray, key: str) -> None:
         )
         ax.plot(x, averages, color=color, linestyle=style, label=f"{label} mean")
 
-    ax.axvline(0, color="0.55", linewidth=0.8)
-    ax.grid(alpha=0.2)
-    ax.set_xticks([-350, -175, 0, 175, 350])
-    if accuracy:
-        ax.set_ylim(0, 102)
+    ax.axvline(EPOCHS, color="0.55", linewidth=0.8)
+    ax.grid(False, which="both")
+    ax.set_xticks(np.linspace(0, 2 * EPOCHS, 5))
+    ax.set_xlim(0, 2 * EPOCHS)
+    if "accuracy" in key:
+        ax.set_yticks(np.linspace(0, 1, 6))
+        ax.set_ylim(-0.03, 1.03)
 
 
 def plot_overall(output_dir: Path, results: dict[str, np.ndarray]) -> None:
     fig, axes = plt.subplots(
         len(CONDITIONS), len(OVERALL), figsize=(15, 11),
-        sharex=True, sharey="col", constrained_layout=True,
+        constrained_layout=True,
     )
     for row_axes, (job, label) in zip(axes, CONDITIONS):
         for ax, (key, _) in zip(row_axes, OVERALL):
             draw_metric(ax, results[job], key)
-        row_axes[0].set_ylabel(f"{label}\n{job}")
-    for ax, (key, label) in zip(axes[0], OVERALL):
-        ax.set_title(f"{label} (%)" if "accuracy" in key else label)
+        row_axes[0].set_ylabel(label)
+    for ax, (_, label) in zip(axes[0], OVERALL):
+        ax.set_title(label)
     axes[0, 0].legend(frameon=False, loc="lower right")
     fig.supxlabel(EPOCH_LABEL)
     fig.suptitle("CIFAR-10 ResNet-18 · overall metrics across five seeds")
@@ -105,15 +105,15 @@ def plot_overall(output_dir: Path, results: dict[str, np.ndarray]) -> None:
 def plot_classes(output_dir: Path, job: str, label: str, values: np.ndarray) -> None:
     for split, title in (("train", "Training"), ("heldout", "Held-out")):
         fig, axes = plt.subplots(
-            2, 5, figsize=(16, 6), sharex=True, sharey=True, constrained_layout=True,
+            2, 5, figsize=(16, 6), constrained_layout=True,
         )
         for ax, name in zip(axes.flat, CLASSES):
             draw_metric(ax, values, f"{split}_accuracy_{name}")
             ax.set_title(name.capitalize())
         axes[0, 0].legend(frameon=False, loc="lower right")
-        fig.supylabel("Accuracy (%)")
+        fig.supylabel("Accuracy")
         fig.supxlabel(EPOCH_LABEL)
-        fig.suptitle(f"{title} accuracy by class · {label} · Izar {job}")
+        fig.suptitle(f"{title} accuracy by class · {label}")
         fig.savefig(output_dir / f"job_{job}_{split}_class_accuracy.png", dpi=160)
         plt.close(fig)
 
