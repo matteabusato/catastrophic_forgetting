@@ -27,6 +27,7 @@ METRICS = (
     ("train_accuracy", "Training accuracy"), ("train_loss", "Training cross-entropy"),
     ("heldout_accuracy", "Held-out accuracy"), ("heldout_loss", "Held-out cross-entropy"),
 )
+ENDPOINT_SPLITS = (("fit", "Full fit"), ("heldout", "Held-out"), ("test", "Official test"))
 
 
 def balanced_splits(targets, candidates, seed: int, fit_size: int):
@@ -167,15 +168,34 @@ def plot_run(run_dir: Path) -> None:
     fig.savefig(run_dir / "overall_metrics.png", dpi=160)
     plt.close(fig)
 
+    fig, axes = plt.subplots(2, 3, figsize=(13, 7), constrained_layout=True)
+    seeds = np.arange(NUM_SEEDS)
     with (run_dir / "paired_endpoints.csv").open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(("seed", "metric", "warm", "cold", "warm_minus_cold", "difference_unit"))
-        for seed, result in enumerate(endpoints):
-            for metric, warm in result["warm"].items():
-                cold = result["cold"][metric]
-                scale = 100 if "accuracy" in metric else 1
-                unit = "percentage points" if scale == 100 else "cross-entropy"
-                writer.writerow((seed, metric, warm, cold, (warm - cold) * scale, unit))
+        for row, (metric, scale, unit, display) in enumerate((
+            ("accuracy", 100, "percentage points", "accuracy"),
+            ("loss", 1, "cross-entropy", "cross-entropy"),
+        )):
+            for column, (split, label) in enumerate(ENDPOINT_SPLITS):
+                key = f"{split}_{metric}"
+                warm = np.asarray([result["warm"][key] for result in endpoints])
+                cold = np.asarray([result["cold"][key] for result in endpoints])
+                differences = (warm - cold) * scale
+                writer.writerows(zip(seeds, [key] * NUM_SEEDS, warm, cold, differences, [unit] * NUM_SEEDS))
+
+                ax = axes[row, column]
+                ax.axhline(0, color="0.65", linewidth=0.8)
+                ax.scatter(seeds, differences, color="tab:purple")
+                ax.scatter(NUM_SEEDS, differences.mean(), marker="D", color="black")
+                ax.set(
+                    title=f"{label} {display}", ylabel=unit.capitalize(),
+                    xticks=np.arange(NUM_SEEDS + 1), xticklabels=[*map(str, seeds), "Mean"],
+                )
+    fig.supxlabel("Seed")
+    fig.suptitle(f"MNIST warm minus cold at full-fit epoch {epochs} · {fit_size:,} fit examples")
+    fig.savefig(run_dir / "paired_endpoint_gaps.png", dpi=160)
+    plt.close(fig)
     print(f"plots and paired endpoints={run_dir.resolve()}")
 
 

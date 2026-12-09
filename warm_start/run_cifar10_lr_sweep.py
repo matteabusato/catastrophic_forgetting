@@ -17,7 +17,11 @@ LEARNING_RATES = (
     "0.1", "0.07", "0.05", "0.02", "0.01", "0.007", "0.005", "0.002",
     "0.001", "0.0007", "0.0005", "0.0002", "0.0001",
 )
-METRICS = ("train_accuracy", "heldout_accuracy", "train_loss", "heldout_loss")
+ENDPOINT_PANELS = (
+    ("train_accuracy", "Training accuracy"), ("train_loss", "Training cross-entropy"),
+    ("heldout_accuracy", "Held-out accuracy"), ("heldout_loss", "Held-out cross-entropy"),
+)
+METRICS = tuple(metric for metric, _ in ENDPOINT_PANELS)
 GAP_FIELDS = (
     "warm_accuracy_gap_pp", "cold_accuracy_gap_pp",
     "warm_ce_gap", "cold_ce_gap",
@@ -88,14 +92,15 @@ def plot_sweep(run_dir: Path) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8), sharex=True, constrained_layout=True)
+    fig, axes = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
     for ax in axes.flat:
-        ax.set_xscale("log")
         ax.axhline(0, color="0.65", linewidth=0.8)
-        ax.grid(alpha=0.22)
 
     def draw(ax, field, label, color):
         rates = LEARNING_RATES[::-1]
+        ax.set_xscale("log")
+        ax.set_xlim(float(rates[0]) / 1.12, float(rates[-1]) * 1.12)
+        ax.grid(False, which="both")
         ax.scatter(
             [float(row["learning_rate"]) for row in completed],
             [row[field] for row in completed],
@@ -117,13 +122,31 @@ def plot_sweep(run_dir: Path) -> None:
     axes[0, 1].set(title="Held-out minus training cross-entropy", ylabel="Cross-entropy")
     axes[1, 0].set(title="Warm minus cold held-out accuracy", ylabel="Percentage points")
     axes[1, 1].set(title="Warm minus cold held-out cross-entropy", ylabel="Cross-entropy")
-    axes[0, 0].legend()
+    axes[0, 0].legend(frameon=False)
     fig.supxlabel("Adam learning rate")
-    fig.suptitle(f"CIFAR-10 ResNet-18 at full-fit epoch {EPOCHS_PER_WARM_STAGE} ({len(completed)}/{len(rows)} pairs)")
-    figure_path = run_dir / "lr_sweep_gaps.png"
-    fig.savefig(figure_path, dpi=160)
+    title = (
+        f"CIFAR-10 ResNet-18 at full-fit epoch {EPOCHS_PER_WARM_STAGE} "
+        f"({len(completed)}/{len(rows)} pairs)"
+    )
+    fig.suptitle(title)
+    gaps_path = run_dir / "lr_sweep_gaps.png"
+    fig.savefig(gaps_path, dpi=160)
     plt.close(fig)
-    print(f"summary={summary_path}\nplot={figure_path}")
+
+    fig, axes = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
+    for ax, (metric, label) in zip(axes.flat, ENDPOINT_PANELS):
+        draw(ax, f"warm_{metric}", "Warm start", "tab:blue")
+        draw(ax, f"cold_{metric}", "Cold start", "tab:orange")
+        ax.set_title(label)
+        if "accuracy" in metric:
+            ax.set_ylim(-0.03, 1.03)
+    axes[0, 0].legend(frameon=False)
+    fig.supxlabel("Adam learning rate")
+    fig.suptitle(title)
+    endpoint_path = run_dir / "lr_sweep_endpoints.png"
+    fig.savefig(endpoint_path, dpi=160)
+    plt.close(fig)
+    print(f"summary={summary_path}\nplot={gaps_path}\nplot={endpoint_path}")
 
 
 def main() -> None:
