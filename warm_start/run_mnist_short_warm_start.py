@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train or plot a balanced, short-budget MNIST ResNet-18 warm-start experiment."""
+"""Train or plot balanced, short-budget MNIST warm-start experiments."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import csv
 import fcntl
 import json
 import os
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,8 @@ DIGITS = 10
 HERE = Path(__file__).resolve().parent
 OUTPUT_ROOT = HERE / "outputs" / "mnist_short_warm_start"
 ARMS = ("warm", "cold")
+MODEL_LABELS = {"resnet18": "ResNet-18", "tanh-mlp": "3-layer tanh MLP"}
+TANH_HIDDEN_WIDTHS = (128, 64)
 METRICS = (
     ("train_accuracy", "Training accuracy"), ("train_loss", "Training cross-entropy"),
     ("heldout_accuracy", "Held-out accuracy"), ("heldout_loss", "Held-out cross-entropy"),
@@ -71,6 +74,7 @@ def train_seed(args, run_dir: Path) -> None:
     config = {
         **protocol,
         "dataset": "MNIST",
+        "model_kind": args.model,
         "fit_pool_fraction_of_official_train": fit_pool_fraction,
         "seed": seed,
         "num_seeds": args.num_seeds,
@@ -89,6 +93,12 @@ def train_seed(args, run_dir: Path) -> None:
         "evaluation": "held-out each epoch, common fit each full-fit epoch, official test at endpoints",
         "device": str(device),
     }
+    model_factory = partial(ResNet, num_classes=DIGITS)
+    if args.model == "tanh-mlp":
+        from run_tanh_mlp_experiment import ThreeLayerTanhMLP
+
+        model_factory = partial(ThreeLayerTanhMLP, hidden_widths=TANH_HIDDEN_WIDTHS)
+        config.update(model=MODEL_LABELS[args.model], hidden_widths=TANH_HIDDEN_WIDTHS)
     output_dir.mkdir(parents=True, exist_ok=True)
     summaries = {}
     with curves.open("x", newline="") as handle:
@@ -107,7 +117,7 @@ def train_seed(args, run_dir: Path) -> None:
             ("cold", seed + 202, (cold_full,)),
         ):
             seed_everything(init_seed)
-            model = ResNet(num_classes=DIGITS).to(device)
+            model = model_factory().to(device)
             for stage, indices, epochs, offset, sampler_seed in phases:
                 loader = make_loader(trainset, indices, sampler_seed, device, shuffle=True)
                 optimizer = make_optimizer(model)
@@ -141,6 +151,7 @@ def run_settings(config):
     return (
         config.get("num_seeds", NUM_SEEDS), config.get("warmup_epochs", config["warm_stage_epochs"]),
         config.get("full_fit_epochs", config["cold_epochs"]), config["fit_examples"],
+        config.get("model_kind", "resnet18"),
     )
 
 
@@ -154,7 +165,8 @@ def plot_run(run_dir: Path) -> None:
     if config_path is None:
         raise SystemExit(f"No seed configs found in {run_dir}")
     settings = run_settings(json.loads(config_path.read_text()))
-    num_seeds, warm_epochs, full_epochs, fit_size = settings
+    num_seeds, warm_epochs, full_epochs, fit_size, model_kind = settings
+    model_label = MODEL_LABELS[model_kind]
     runs = [run_dir / f"seed_{seed:02d}" for seed in range(num_seeds)]
     missing = [str(path) for path in runs if not (path / "summary.json").is_file()]
     if missing:
@@ -167,7 +179,7 @@ def plot_run(run_dir: Path) -> None:
         with (path / "curves.csv").open(newline="") as handle:
             curves.append(list(csv.DictReader(handle)))
     if any(run_settings(config) != settings for config in configs):
-        raise SystemExit(f"Seeds in {run_dir} must use the same seed count, epoch budget, and fit size")
+        raise SystemExit(f"Seeds in {run_dir} must use the same model, seed count, epoch budget, and fit size")
 
     total_epochs = warm_epochs + full_epochs
     arm_epochs = {
@@ -195,7 +207,7 @@ def plot_run(run_dir: Path) -> None:
             ax.set_ylim(-0.03, 1.03)
     axes[0, 0].legend(frameon=False)
     fig.supxlabel("Epoch")
-    fig.suptitle(f"MNIST ResNet-18 · {fit_size:,} fit examples · {warm_epochs} warm-up + {full_epochs} full-fit epochs")
+    fig.suptitle(f"MNIST {model_label} · {fit_size:,} fit examples · {warm_epochs} warm-up + {full_epochs} full-fit epochs")
     fig.savefig(run_dir / "overall_metrics.png", dpi=160)
     plt.close(fig)
 
@@ -220,7 +232,7 @@ def plot_run(run_dir: Path) -> None:
         )
         ax.grid(False, which="both")
     axes[0].legend(frameon=False, loc="lower right")
-    fig.suptitle(f"MNIST ResNet-18 - {fit_size} fit examples - {num_seeds} seeds")
+    fig.suptitle(f"MNIST {model_label} - {fit_size} fit examples - {num_seeds} seeds")
     fig.savefig(run_dir / "figure1_accuracy.png", dpi=160)
     plt.close(fig)
 
@@ -241,7 +253,7 @@ def plot_run(run_dir: Path) -> None:
                 ax.set_ylim(-0.03, 1.03)
         axes[0].legend(frameon=False)
         fig.supxlabel("Full-fit epoch")
-        fig.suptitle(f"Evaluation on the common fit set · {fit_size:,} examples")
+        fig.suptitle(f"MNIST {model_label} · evaluation on the common fit set · {fit_size:,} examples")
         fig.savefig(run_dir / "common_fit_metrics.png", dpi=160)
         plt.close(fig)
 
@@ -271,7 +283,7 @@ def plot_run(run_dir: Path) -> None:
                     xticks=[*labeled_seeds, num_seeds], xticklabels=[*map(str, labeled_seeds), "Mean"],
                 )
     fig.supxlabel("Seed")
-    fig.suptitle(f"MNIST warm minus cold at full-fit epoch {full_epochs} · {fit_size:,} fit examples")
+    fig.suptitle(f"MNIST {model_label} · warm minus cold at full-fit epoch {full_epochs} · {fit_size:,} fit examples")
     fig.savefig(run_dir / "paired_endpoint_gaps.png", dpi=160)
     plt.close(fig)
     print(f"plots and paired endpoints={run_dir.resolve()}")
@@ -283,6 +295,7 @@ def main() -> None:
     parser.add_argument("--warmup-epochs", type=int, help="Warm-arm epochs on the balanced half-fit set.")
     parser.add_argument("--full-fit-epochs", type=int, help="Full-fit epochs for both arms.")
     parser.add_argument("--fit-size", type=int, help="Full-fit example count, a multiple of 20.")
+    parser.add_argument("--model", choices=MODEL_LABELS, default="resnet18")
     parser.add_argument("--num-seeds", type=int, default=NUM_SEEDS, help="Total seeds expected in this run.")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--data-root", type=Path, default=Path(os.environ.get("MNIST_ROOT", HERE / "data")))
@@ -309,6 +322,8 @@ def main() -> None:
         f"epochs_{args.epochs}_fit_{args.fit_size}" if args.epochs is not None else
         f"warm_{args.warmup_epochs}_full_{args.full_fit_epochs}_fit_{args.fit_size}_seeds_{args.num_seeds}"
     )
+    if args.model != "resnet18":
+        run_name = f"{args.model}_{run_name}"
     run_dir = args.run_dir or OUTPUT_ROOT / run_name
     try:
         train_seed(args, run_dir)
