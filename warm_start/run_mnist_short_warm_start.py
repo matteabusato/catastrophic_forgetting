@@ -184,22 +184,22 @@ def plot_run(run_dir: Path) -> None:
     for ax, (metric, title) in zip(axes, accuracy_metrics):
         for arm in ARMS:
             x = arm_epochs[arm]
-            samples = 100 * values[metric, arm]
+            samples = values[metric, arm]
             average = samples.mean(axis=0)
             spread = samples.std(axis=0, ddof=1)
             ax.plot(x, average, color=colors[arm], marker=".", label=f"{arm.capitalize()} start")
             ax.fill_between(
-                x, np.maximum(0, average - spread), np.minimum(100, average + spread),
+                x, np.maximum(0, average - spread), np.minimum(1, average + spread),
                 color=colors[arm], alpha=0.16,
             )
         ax.axvline(epochs, color="0.5", linestyle="--", linewidth=1)
         ax.set(
-            title=title, xlabel="Epoch", ylabel="Accuracy (%)",
-            xlim=(0, 2 * epochs), ylim=(-2, 102), yticks=np.arange(0, 101, 20),
+            title=title, xlabel="Epoch", ylabel="Accuracy",
+            xlim=(0, 2 * epochs), ylim=(-0.03, 1.03), yticks=np.linspace(0, 1, 6),
         )
         ax.grid(False, which="both")
     axes[0].legend(frameon=False, loc="lower right")
-    fig.suptitle(f"MNIST ResNet-18 · {fit_size:,} fit examples · mean ± SD across {NUM_SEEDS} seeds")
+    fig.suptitle(f"MNIST ResNet-18 - {fit_size} fit examples - {NUM_SEEDS} seeds")
     fig.savefig(run_dir / "figure1_accuracy.png", dpi=160)
     plt.close(fig)
 
