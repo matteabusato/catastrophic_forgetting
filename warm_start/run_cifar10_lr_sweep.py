@@ -17,15 +17,13 @@ LEARNING_RATES = (
     "0.1", "0.07", "0.05", "0.02", "0.01", "0.007", "0.005", "0.002",
     "0.001", "0.0007", "0.0005", "0.0002", "0.0001",
 )
-ENDPOINT_PANELS = (
-    ("train_accuracy", "Training accuracy"), ("train_loss", "Training cross-entropy"),
-    ("heldout_accuracy", "Held-out accuracy"), ("heldout_loss", "Held-out cross-entropy"),
-)
-METRICS = tuple(metric for metric, _ in ENDPOINT_PANELS)
+PLOT_RATES = ("0.01", "0.007", "0.005", "0.002", "0.001")
+METRICS = ("train_accuracy", "train_loss", "heldout_accuracy", "heldout_loss")
 GAP_FIELDS = (
     "warm_accuracy_gap_pp", "cold_accuracy_gap_pp",
     "warm_ce_gap", "cold_ce_gap",
     "warm_minus_cold_heldout_accuracy_pp", "warm_minus_cold_heldout_ce",
+    "cold_minus_warm_train_accuracy_pp", "cold_minus_warm_heldout_accuracy_pp",
 )
 ENDPOINT_FIELDS = tuple(f"{arm}_{metric}" for arm in ("warm", "cold") for metric in METRICS)
 
@@ -64,6 +62,8 @@ def read_pair(run_dir: Path, rate: str, seed: int) -> dict:
         cold_ce_gap=cold["heldout_loss"] - cold["train_loss"],
         warm_minus_cold_heldout_accuracy_pp=100 * (warm["heldout_accuracy"] - cold["heldout_accuracy"]),
         warm_minus_cold_heldout_ce=warm["heldout_loss"] - cold["heldout_loss"],
+        cold_minus_warm_train_accuracy_pp=100 * (cold["train_accuracy"] - warm["train_accuracy"]),
+        cold_minus_warm_heldout_accuracy_pp=100 * (cold["heldout_accuracy"] - warm["heldout_accuracy"]),
     )
     return result
 
@@ -80,12 +80,15 @@ def plot_sweep(run_dir: Path) -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-    completed = [row for row in rows if row["status"] == "complete"]
-    if not completed:
-        raise SystemExit(f"No finite, completed pairs to plot. See {summary_path}.")
-    for rate in LEARNING_RATES:
-        count = sum(row["learning_rate"] == rate for row in completed)
-        print(f"lr={rate} complete_pairs={count}/{NUM_SEEDS}")
+    by_rate = {
+        rate: [row for row in rows if row["learning_rate"] == rate and row["status"] == "complete"]
+        for rate in PLOT_RATES
+    }
+    num_pairs = sum(map(len, by_rate.values()))
+    if not num_pairs:
+        raise SystemExit(f"No finite, completed pairs between 0.01 and 0.001. See {summary_path}.")
+    for rate, pairs in by_rate.items():
+        print(f"lr={rate} complete_pairs={len(pairs)}/{NUM_SEEDS}")
 
     import matplotlib
 
@@ -93,60 +96,43 @@ def plot_sweep(run_dir: Path) -> None:
     import matplotlib.pyplot as plt
 
     fig, axes = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
+    ticks = list(map(float, PLOT_RATES))
     for ax in axes.flat:
-        ax.axhline(0, color="0.65", linewidth=0.8)
-
-    def draw(ax, field, label, color):
-        rates = LEARNING_RATES[::-1]
         ax.set_xscale("log")
-        ax.set_xlim(float(rates[0]) / 1.12, float(rates[-1]) * 1.12)
+        ax.set_xticks(ticks, PLOT_RATES)
+        ax.set_xlim(ticks[0] * 1.07, ticks[-1] / 1.07)
+        ax.minorticks_off()
         ax.grid(False, which="both")
-        ax.scatter(
-            [float(row["learning_rate"]) for row in completed],
-            [row[field] for row in completed],
-            color=color, alpha=0.3, s=18,
+
+    def draw(ax, field, color, label):
+        samples = [[row[field] for row in by_rate[rate]] for rate in PLOT_RATES]
+        for tick, values in zip(ticks, samples):
+            ax.scatter([tick] * len(values), values, color=color, alpha=0.3, s=22)
+        averages = [mean(values) if values else math.nan for values in samples]
+        ax.plot(ticks, averages, color=color, marker="o", label=label)
+
+    panels = (("train", "Training", "training"), ("heldout", "Held-out", "held-out"))
+    for column, (split, label, lower_label) in enumerate(panels):
+        accuracy, difference = axes[:, column]
+        draw(accuracy, f"warm_{split}_accuracy", "tab:blue", "Warm start")
+        draw(accuracy, f"cold_{split}_accuracy", "tab:orange", "Cold start")
+        accuracy.set(title=f"Final {lower_label} accuracy", ylabel="Accuracy", ylim=(-0.03, 1.03))
+
+        difference.axhline(0, color="0.65", linewidth=0.8)
+        draw(difference, f"cold_minus_warm_{split}_accuracy_pp", "tab:purple", "Paired mean")
+        difference.set(
+            title=fr"$\Delta$ {label} accuracies (cold − warm)", ylabel="Percentage points",
         )
-        averages = []
-        for rate in rates:
-            values = [row[field] for row in completed if row["learning_rate"] == rate]
-            averages.append(mean(values) if values else math.nan)
-        ax.plot(list(map(float, rates)), averages, color=color, marker="o", label=label)
-
-    draw(axes[0, 0], "warm_accuracy_gap_pp", "Warm start", "tab:blue")
-    draw(axes[0, 0], "cold_accuracy_gap_pp", "Cold start", "tab:orange")
-    draw(axes[0, 1], "warm_ce_gap", "Warm start", "tab:blue")
-    draw(axes[0, 1], "cold_ce_gap", "Cold start", "tab:orange")
-    draw(axes[1, 0], "warm_minus_cold_heldout_accuracy_pp", "Paired mean", "tab:purple")
-    draw(axes[1, 1], "warm_minus_cold_heldout_ce", "Paired mean", "tab:purple")
-    axes[0, 0].set(title="Training minus held-out accuracy", ylabel="Percentage points")
-    axes[0, 1].set(title="Held-out minus training cross-entropy", ylabel="Cross-entropy")
-    axes[1, 0].set(title="Warm minus cold held-out accuracy", ylabel="Percentage points")
-    axes[1, 1].set(title="Warm minus cold held-out cross-entropy", ylabel="Cross-entropy")
     axes[0, 0].legend(frameon=False)
     fig.supxlabel("Adam learning rate")
-    title = (
+    fig.suptitle(
         f"CIFAR-10 ResNet-18 at full-fit epoch {EPOCHS_PER_WARM_STAGE} "
-        f"({len(completed)}/{len(rows)} pairs)"
+        f"({num_pairs}/{len(PLOT_RATES) * NUM_SEEDS} pairs)"
     )
-    fig.suptitle(title)
-    gaps_path = run_dir / "lr_sweep_gaps.png"
-    fig.savefig(gaps_path, dpi=160)
+    plot_path = run_dir / "lr_sweep_accuracy.png"
+    fig.savefig(plot_path, dpi=160)
     plt.close(fig)
-
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
-    for ax, (metric, label) in zip(axes.flat, ENDPOINT_PANELS):
-        draw(ax, f"warm_{metric}", "Warm start", "tab:blue")
-        draw(ax, f"cold_{metric}", "Cold start", "tab:orange")
-        ax.set_title(label)
-        if "accuracy" in metric:
-            ax.set_ylim(-0.03, 1.03)
-    axes[0, 0].legend(frameon=False)
-    fig.supxlabel("Adam learning rate")
-    fig.suptitle(title)
-    endpoint_path = run_dir / "lr_sweep_endpoints.png"
-    fig.savefig(endpoint_path, dpi=160)
-    plt.close(fig)
-    print(f"summary={summary_path}\nplot={gaps_path}\nplot={endpoint_path}")
+    print(f"summary={summary_path}\nplot={plot_path}")
 
 
 def main() -> None:
