@@ -149,15 +149,25 @@ def plot_run(run_dir: Path) -> None:
     if any(conf["warm_stage_epochs"] != epochs or conf["fit_examples"] != fit_size for conf in configs):
         raise SystemExit(f"Seeds in {run_dir} must use the same epoch budget and fit size")
 
+    arm_epochs = {
+        "warm": np.arange(1, 2 * epochs + 1),
+        "cold": np.arange(epochs + 1, 2 * epochs + 1),
+    }
+    colors = {"warm": "tab:blue", "cold": "tab:orange"}
+    values = {
+        (metric, arm): np.asarray([
+            [float(row[metric]) for row in rows if row["arm"] == arm] for rows in curves
+        ])
+        for metric, _ in METRICS for arm in ARMS
+    }
+
     fig, axes = plt.subplots(2, 2, figsize=(11, 7), constrained_layout=True)
     for ax, (metric, title) in zip(axes.flat, METRICS):
-        for arm, color in (("warm", "tab:blue"), ("cold", "tab:orange")):
-            x = np.arange(1 if arm == "warm" else epochs + 1, 2 * epochs + 1)
-            values = np.asarray([
-                [float(row[metric]) for row in rows if row["arm"] == arm] for rows in curves
-            ])
-            ax.plot(x, values.T, color=color, alpha=0.18, marker=".")
-            ax.plot(x, values.mean(axis=0), color=color, marker=".", label=f"{arm.capitalize()} start mean")
+        for arm in ARMS:
+            x = arm_epochs[arm]
+            samples = values[metric, arm]
+            ax.plot(x, samples.T, color=colors[arm], alpha=0.18, marker=".")
+            ax.plot(x, samples.mean(axis=0), color=colors[arm], marker=".", label=f"{arm.capitalize()} start mean")
         ax.axvline(epochs, color="0.55", linewidth=0.8)
         ax.set(title=title, xlim=(0, 2 * epochs))
         if "accuracy" in metric:
@@ -166,6 +176,31 @@ def plot_run(run_dir: Path) -> None:
     fig.supxlabel("Epoch")
     fig.suptitle(f"MNIST ResNet-18 · {fit_size:,} fit examples · {epochs} epochs per phase")
     fig.savefig(run_dir / "overall_metrics.png", dpi=160)
+    plt.close(fig)
+
+    # Figure 1 layout from Ash & Adams, using MNIST's per-epoch held-out evaluation.
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.3), constrained_layout=True)
+    accuracy_metrics = [(metric, title) for metric, title in METRICS if metric.endswith("_accuracy")]
+    for ax, (metric, title) in zip(axes, accuracy_metrics):
+        for arm in ARMS:
+            x = arm_epochs[arm]
+            samples = 100 * values[metric, arm]
+            average = samples.mean(axis=0)
+            spread = samples.std(axis=0, ddof=1)
+            ax.plot(x, average, color=colors[arm], marker=".", label=f"{arm.capitalize()} start")
+            ax.fill_between(
+                x, np.maximum(0, average - spread), np.minimum(100, average + spread),
+                color=colors[arm], alpha=0.16,
+            )
+        ax.axvline(epochs, color="0.5", linestyle="--", linewidth=1)
+        ax.set(
+            title=title, xlabel="Epoch", ylabel="Accuracy (%)",
+            xlim=(0, 2 * epochs), ylim=(-2, 102), yticks=np.arange(0, 101, 20),
+        )
+        ax.grid(False, which="both")
+    axes[0].legend(frameon=False, loc="lower right")
+    fig.suptitle(f"MNIST ResNet-18 · {fit_size:,} fit examples · mean ± SD across {NUM_SEEDS} seeds")
+    fig.savefig(run_dir / "figure1_accuracy.png", dpi=160)
     plt.close(fig)
 
     fig, axes = plt.subplots(2, 3, figsize=(13, 7), constrained_layout=True)
