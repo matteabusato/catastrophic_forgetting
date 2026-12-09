@@ -17,7 +17,6 @@ LEARNING_RATES = (
     "0.1", "0.07", "0.05", "0.02", "0.01", "0.007", "0.005", "0.002",
     "0.001", "0.0007", "0.0005", "0.0002", "0.0001",
 )
-PLOT_RATES = ("0.01", "0.007", "0.005", "0.002", "0.001")
 METRICS = ("train_accuracy", "train_loss", "heldout_accuracy", "heldout_loss")
 GAP_FIELDS = (
     "warm_accuracy_gap_pp", "cold_accuracy_gap_pp",
@@ -82,11 +81,11 @@ def plot_sweep(run_dir: Path) -> None:
 
     by_rate = {
         rate: [row for row in rows if row["learning_rate"] == rate and row["status"] == "complete"]
-        for rate in PLOT_RATES
+        for rate in LEARNING_RATES
     }
     num_pairs = sum(map(len, by_rate.values()))
     if not num_pairs:
-        raise SystemExit(f"No finite, completed pairs between 0.01 and 0.001. See {summary_path}.")
+        raise SystemExit(f"No finite, completed pairs to plot. See {summary_path}.")
     for rate, pairs in by_rate.items():
         print(f"lr={rate} complete_pairs={len(pairs)}/{NUM_SEEDS}")
 
@@ -95,17 +94,17 @@ def plot_sweep(run_dir: Path) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8), constrained_layout=True)
-    ticks = list(map(float, PLOT_RATES))
+    fig, axes = plt.subplots(2, 2, figsize=(14, 8), constrained_layout=True)
+    ticks = list(map(float, LEARNING_RATES))
     for ax in axes.flat:
         ax.set_xscale("log")
-        ax.set_xticks(ticks, PLOT_RATES)
+        ax.set_xticks(ticks, LEARNING_RATES, rotation=45, ha="right", fontsize=9)
         ax.set_xlim(ticks[0] * 1.07, ticks[-1] / 1.07)
         ax.minorticks_off()
         ax.grid(False, which="both")
 
     def draw(ax, field, color, label):
-        samples = [[row[field] for row in by_rate[rate]] for rate in PLOT_RATES]
+        samples = [[row[field] for row in pairs] for pairs in by_rate.values()]
         for tick, values in zip(ticks, samples):
             ax.scatter([tick] * len(values), values, color=color, alpha=0.3, s=22)
         averages = [mean(values) if values else math.nan for values in samples]
@@ -127,7 +126,7 @@ def plot_sweep(run_dir: Path) -> None:
     fig.supxlabel("Adam learning rate")
     fig.suptitle(
         f"CIFAR-10 ResNet-18 at full-fit epoch {EPOCHS_PER_WARM_STAGE} "
-        f"({num_pairs}/{len(PLOT_RATES) * NUM_SEEDS} pairs)"
+        f"({num_pairs}/{len(rows)} pairs)"
     )
     plot_path = run_dir / "lr_sweep_accuracy.png"
     fig.savefig(plot_path, dpi=160)
